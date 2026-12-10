@@ -2,11 +2,21 @@ import { Request, Response, NextFunction } from 'express';
 import { authService } from './auth.service';
 import { ApiResponse } from '../../shared/utils/api-response';
 
+function extractRequestMeta(req: Request) {
+  return {
+    ipAddress: req.ip ?? req.socket.remoteAddress,
+    userAgent: req.get('user-agent'),
+  };
+}
+
 export class AuthController {
   async register(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const result = await authService.register(req.body);
-      ApiResponse.created(res, result, 'Account created successfully. Welcome to RecycleX!');
+      const result = await authService.register(req.body, extractRequestMeta(req));
+      const message = result.requiresApproval
+        ? 'Account registered successfully and is pending administrator approval.'
+        : 'Account created successfully. Welcome to RecycleX!';
+      ApiResponse.created(res, result, message);
     } catch (error) {
       next(error);
     }
@@ -14,8 +24,7 @@ export class AuthController {
 
   async login(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const ipAddress = req.ip ?? req.socket.remoteAddress;
-      const result = await authService.login(req.body, ipAddress);
+      const result = await authService.login(req.body, extractRequestMeta(req));
       ApiResponse.success(res, result, 'Login successful.');
     } catch (error) {
       next(error);
@@ -24,8 +33,11 @@ export class AuthController {
 
   async refreshToken(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const result = await authService.refreshToken(req.body.refreshToken as string);
-      ApiResponse.success(res, result, 'Access token refreshed.');
+      const tokens = await authService.refreshToken(
+        req.body.refreshToken as string,
+        extractRequestMeta(req)
+      );
+      ApiResponse.success(res, { tokens }, 'Tokens rotated successfully.');
     } catch (error) {
       next(error);
     }
@@ -34,7 +46,8 @@ export class AuthController {
   async logout(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       if (req.user) {
-        await authService.logout(req.user.id);
+        const refreshToken = req.body?.refreshToken as string | undefined;
+        await authService.logout(req.user.id, refreshToken, extractRequestMeta(req));
       }
       ApiResponse.noContent(res);
     } catch (error) {
@@ -44,8 +57,8 @@ export class AuthController {
 
   async getMe(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      // User is already attached by authenticate middleware
-      ApiResponse.success(res, req.user, 'Authenticated user info.');
+      const user = await authService.getMe(req.user!.id);
+      ApiResponse.success(res, user, 'Authenticated user info.');
     } catch (error) {
       next(error);
     }

@@ -1,8 +1,7 @@
 import mongoose from 'mongoose';
 import { UserModel } from '../users/user.model';
-import { AccountStatus } from '../users/user.types';
-import { WalletModel } from '../wallet/wallet.model';
-import { TransactionModel, TransactionType } from '../wallet/transaction.model';
+import { AccountStatus, IUser } from '../users/user.types';
+import { RefreshSessionModel } from './refresh-session.model';
 import { PasswordSecurity } from '../../security/password.security';
 import { JwtSecurity } from '../../security/jwt.security';
 import { auditService } from '../audit/audit.service';
@@ -11,169 +10,175 @@ import { UserRole } from '../../constants/roles.constant';
 import { AppError } from '../../shared/errors/app-error';
 import { HttpStatus } from '../../constants/http-status.constant';
 import { ErrorCode } from '../../constants/error-codes.constant';
-import { RegisterDto, LoginDto, AuthResult } from './auth.types';
+import {
+  RegisterDto,
+  LoginDto,
+  AuthResult,
+  RegisterResult,
+  RequestMeta,
+  SanitizedAuthUser,
+  AuthTokens,
+} from './auth.types';
 import { logger } from '../../config/logger.config';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
-const WELCOME_COINS = 100;
+const GENERIC_LOGIN_ERROR = 'Invalid email or password.';
+
+function toSanitizedUser(user: IUser): SanitizedAuthUser {
+  return {
+    id: (user._id as mongoose.Types.ObjectId).toString(),
+    email: user.email,
+    role: user.role,
+    fullName: user.fullName,
+    phoneNumber: user.phoneNumber,
+    status: user.status,
+    ...(user.zoneOrSubcity && { zoneOrSubcity: user.zoneOrSubcity }),
+    ...(user.companyName && { companyName: user.companyName }),
+    ...(user.registrationNumber && { registrationNumber: user.registrationNumber }),
+  };
+}
 
 export class AuthService {
-  async register(dto: RegisterDto): Promise<AuthResult> {
-    // 1. Check for duplicate email
-    const existing = await UserModel.findOne({ email: dto.email.toLowerCase().trim() });
+  private async issueAndStoreTokens(
+    user: IUser,
+    meta?: RequestMeta,
+    familyId?: string
+  ): Promise<AuthTokens> {
+    const userId = (user._id as mongoose.Types.ObjectId).toString();
+    const pair = JwtSecurity.generateTokenPair(
+      {
+        id: userId,
+        email: user.email,
+        role: user.role,
+        tokenVersion: user.tokenVersion,
+      },
+      familyId
+    );
+
+    const decoded = JwtSecurity.verifyRefreshToken(pair.refreshToken);
+
+    await RefreshSessionModel.create({
+      userId: user._id,
+      jti: pair.refreshJti,
+      tokenHash: JwtSecurity.hashToken(pair.refreshToken),
+      familyId: decoded.familyId,
+      expiresAt: pair.refreshExpiresAt,
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+    });
+
+    return {
+      accessToken: pair.accessToken,
+      refreshToken: pair.refreshToken,
+    };
+  }
+
+  async register(dto: RegisterDto, meta?: RequestMeta): Promise<RegisterResult> {
+    // Defense in depth: never permit public Admin registration
+    if (dto.role === UserRole.ADMIN) {
+      throw new AppError(
+        'Public registration is not permitted for the administrator role.',
+        HttpStatus.FORBIDDEN,
+        ErrorCode.FORBIDDEN
+      );
+    }
+
+    const normalizedEmail = dto.email.toLowerCase().trim();
+    const normalizedPhone = dto.phoneNumber.replace(/[\s()-]/g, '').trim();
+
+    // Detect duplicate email or phone number
+    const existing = await UserModel.findOne({
+      $or: [{ email: normalizedEmail }, { phoneNumber: normalizedPhone }],
+    }).select('_id');
+
     if (existing) {
       throw new AppError(
-        'An account with this email already exists.',
+        'An account with this email or phone number already exists.',
         HttpStatus.CONFLICT,
         ErrorCode.CONFLICT
       );
     }
 
-    // Collector & Company roles require admin approval in production;
-    // for now they start as ACTIVE (approval workflow will be added in later phase)
+    // Registration policy:
+    // - CUSTOMER: self-registration -> ACTIVE (external OTP verification provider not configured in Day 1)
+    // - KEBELE_COLLECTOR / COMMUNITY_COLLECTOR / COMPANY: PENDING_APPROVAL until Admin approves
     const status =
-      dto.role === UserRole.ADMIN ? AccountStatus.PENDING_APPROVAL : AccountStatus.ACTIVE;
+      dto.role === UserRole.CUSTOMER ? AccountStatus.ACTIVE : AccountStatus.PENDING_APPROVAL;
 
-    // 2. Hash password with Argon2id
     const passwordHash = await PasswordSecurity.hash(dto.password);
 
-    // 3. Create user + wallet + welcome transaction atomically
-    const session = await mongoose.startSession();
-    let newUser: InstanceType<typeof UserModel> | undefined;
-
-    try {
-      await session.withTransaction(async () => {
-        const [created] = await UserModel.create(
-          [
-            {
-              email: dto.email.toLowerCase().trim(),
-              passwordHash,
-              role: dto.role,
-              status,
-              fullName: dto.fullName,
-              phoneNumber: dto.phoneNumber,
-              zoneOrSubcity: dto.zoneOrSubcity,
-              companyName: dto.companyName,
-              registrationNumber: dto.registrationNumber,
-              tokenVersion: 0,
-              failedLoginAttempts: 0,
-            },
-          ],
-          { session }
-        );
-
-        newUser = created;
-
-        // Create wallet with welcome bonus
-        const [wallet] = await WalletModel.create(
-          [
-            {
-              userId: created._id,
-              balance: WELCOME_COINS,
-              totalEarned: WELCOME_COINS,
-              totalSpent: 0,
-            },
-          ],
-          { session }
-        );
-
-        // Record welcome transaction in ledger
-        await TransactionModel.create(
-          [
-            {
-              walletId: wallet._id,
-              userId: created._id,
-              type: TransactionType.EARN,
-              amount: WELCOME_COINS,
-              balanceAfter: WELCOME_COINS,
-              description: 'Welcome bonus – thank you for joining RecycleX!',
-            },
-          ],
-          { session }
-        );
-      });
-    } finally {
-      await session.endSession();
-    }
-
-    if (!newUser) {
-      throw new AppError('Registration failed. Please try again.', HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR);
-    }
-
-    // 4. Generate token pair
-    const tokens = JwtSecurity.generateTokenPair({
-      id: (newUser._id as mongoose.Types.ObjectId).toString(),
-      email: newUser.email,
-      role: newUser.role,
-      tokenVersion: newUser.tokenVersion,
+    const newUser = await UserModel.create({
+      email: normalizedEmail,
+      passwordHash,
+      role: dto.role,
+      status,
+      fullName: dto.fullName.trim(),
+      phoneNumber: normalizedPhone,
+      zoneOrSubcity: dto.zoneOrSubcity?.trim(),
+      companyName: dto.companyName?.trim(),
+      registrationNumber: dto.registrationNumber?.trim(),
+      isEmailVerified: false,
+      isPhoneVerified: false,
+      tokenVersion: 0,
+      failedLoginAttempts: 0,
     });
 
-    // 5. Fire-and-forget audit log
+    const userId = (newUser._id as mongoose.Types.ObjectId).toString();
+    const requiresApproval = status === AccountStatus.PENDING_APPROVAL;
+
+    let tokens: AuthTokens | undefined;
+    if (!requiresApproval) {
+      tokens = await this.issueAndStoreTokens(newUser, meta);
+    }
+
     void auditService.log({
       action: AuditAction.USER_REGISTERED,
-      actorId: (newUser._id as mongoose.Types.ObjectId).toString(),
-      metadata: { role: newUser.role, email: newUser.email },
+      actorId: userId,
+      targetId: userId,
+      targetModel: 'User',
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      metadata: { role: newUser.role, status: newUser.status },
     });
 
-    logger.info(`New user registered: ${newUser.email} (${newUser.role})`);
+    logger.info(`New user registered with role=${newUser.role}, status=${newUser.status}`);
 
     return {
-      user: {
-        id: (newUser._id as mongoose.Types.ObjectId).toString(),
-        email: newUser.email,
-        role: newUser.role,
-        fullName: newUser.fullName,
-        status: newUser.status,
-      },
-      tokens,
+      user: toSanitizedUser(newUser),
+      requiresApproval,
+      ...(tokens && { tokens }),
     };
   }
 
-  async login(dto: LoginDto, ipAddress?: string): Promise<AuthResult> {
+  async login(dto: LoginDto, meta?: RequestMeta): Promise<AuthResult> {
     const email = dto.email.toLowerCase().trim();
 
-    // 1. Find user (select passwordHash explicitly)
+    // Find user with passwordHash selected
     const user = await UserModel.findOne({ email }).select('+passwordHash');
     if (!user) {
-      throw new AppError('Invalid email or password.', HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_CREDENTIALS);
+      // Generic message: do not reveal whether the account exists
+      throw new AppError(GENERIC_LOGIN_ERROR, HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_CREDENTIALS);
     }
 
-    // 2. Check account status
-    if (user.status === AccountStatus.DEACTIVATED) {
-      throw new AppError(
-        'Your account has been deactivated. Contact support.',
-        HttpStatus.UNAUTHORIZED,
-        ErrorCode.ACCOUNT_INACTIVE
-      );
-    }
-
-    if (user.status === AccountStatus.PENDING_APPROVAL) {
-      throw new AppError(
-        'Your account is pending admin approval.',
-        HttpStatus.UNAUTHORIZED,
-        ErrorCode.ACCOUNT_INACTIVE
-      );
-    }
-
-    // 3. Check lockout
+    // Check temporary lockout before verifying password
     if (user.lockoutUntil && user.lockoutUntil > new Date()) {
-      const remainingMs = user.lockoutUntil.getTime() - Date.now();
-      const remainingMin = Math.ceil(remainingMs / 60000);
+      const remainingMin = Math.ceil((user.lockoutUntil.getTime() - Date.now()) / 60000);
       void auditService.log({
         action: AuditAction.ACCOUNT_LOCKED,
         actorId: user._id.toString(),
-        ipAddress,
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
         metadata: { remainingMinutes: remainingMin },
       });
       throw new AppError(
-        `Account temporarily locked. Try again in ${remainingMin} minute(s).`,
+        `Account temporarily locked due to repeated failed attempts. Try again in ${remainingMin} minute(s).`,
         HttpStatus.UNAUTHORIZED,
         ErrorCode.ACCOUNT_LOCKED
       );
     }
 
-    // 4. Verify password
+    // Verify password FIRST so non-active account statuses are not leaked to wrong-password probes
     const passwordValid = await PasswordSecurity.verify(user.passwordHash, dto.password);
     if (!passwordValid) {
       user.failedLoginAttempts += 1;
@@ -183,7 +188,8 @@ export class AuthService {
         void auditService.log({
           action: AuditAction.ACCOUNT_LOCKED,
           actorId: user._id.toString(),
-          ipAddress,
+          ipAddress: meta?.ipAddress,
+          userAgent: meta?.userAgent,
           metadata: { failedAttempts: user.failedLoginAttempts },
         });
       }
@@ -192,92 +198,165 @@ export class AuthService {
       void auditService.log({
         action: AuditAction.LOGIN_FAILED,
         actorId: user._id.toString(),
-        ipAddress,
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
         metadata: { attempts: user.failedLoginAttempts },
       });
 
-      throw new AppError('Invalid email or password.', HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_CREDENTIALS);
+      throw new AppError(GENERIC_LOGIN_ERROR, HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_CREDENTIALS);
     }
 
-    // 5. Reset failure counters on successful login
+    // Enforce account status checks after password verification
+    if (user.status === AccountStatus.PENDING_APPROVAL) {
+      throw new AppError(
+        'Your account is pending administrator approval.',
+        HttpStatus.FORBIDDEN,
+        ErrorCode.ACCOUNT_INACTIVE
+      );
+    }
+
+    if (user.status === AccountStatus.REJECTED) {
+      throw new AppError(
+        'Your account application was rejected.',
+        HttpStatus.FORBIDDEN,
+        ErrorCode.ACCOUNT_INACTIVE
+      );
+    }
+
+    if (user.status === AccountStatus.SUSPENDED) {
+      throw new AppError(
+        'Your account is suspended. Contact an administrator.',
+        HttpStatus.FORBIDDEN,
+        ErrorCode.ACCOUNT_INACTIVE
+      );
+    }
+
+    if (user.status === AccountStatus.DEACTIVATED) {
+      throw new AppError(
+        'Your account has been deactivated.',
+        HttpStatus.FORBIDDEN,
+        ErrorCode.ACCOUNT_INACTIVE
+      );
+    }
+
+    // Reset failure counters on successful login
     if (user.failedLoginAttempts > 0 || user.lockoutUntil) {
       user.failedLoginAttempts = 0;
       user.lockoutUntil = undefined;
       await user.save();
     }
 
-    // 6. Generate tokens
-    const tokens = JwtSecurity.generateTokenPair({
-      id: user._id.toString(),
-      email: user.email,
-      role: user.role,
-      tokenVersion: user.tokenVersion,
-    });
+    const tokens = await this.issueAndStoreTokens(user, meta);
 
     void auditService.log({
       action: AuditAction.USER_LOGGED_IN,
       actorId: user._id.toString(),
-      ipAddress,
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
       metadata: { role: user.role },
     });
 
     return {
-      user: {
-        id: user._id.toString(),
-        email: user.email,
-        role: user.role,
-        fullName: user.fullName,
-        status: user.status,
-      },
+      user: toSanitizedUser(user),
       tokens,
     };
   }
 
-  async refreshToken(token: string): Promise<{ accessToken: string }> {
-    let payload: { id: string; email: string; role: UserRole; tokenVersion: number };
+  async refreshToken(token: string, meta?: RequestMeta): Promise<AuthTokens> {
+    let payload: ReturnType<typeof JwtSecurity.verifyRefreshToken>;
 
     try {
-      payload = JwtSecurity.verifyRefreshToken(token) as typeof payload;
+      payload = JwtSecurity.verifyRefreshToken(token);
     } catch {
       throw new AppError('Invalid or expired refresh token.', HttpStatus.UNAUTHORIZED, ErrorCode.TOKEN_INVALID);
     }
 
-    // Verify tokenVersion matches stored value (logout invalidates old refresh tokens)
-    const user = await UserModel.findById(payload.id).select('tokenVersion status email role');
+    const incomingHash = JwtSecurity.hashToken(token);
+    const session = await RefreshSessionModel.findOne({ tokenHash: incomingHash });
+
+    if (!session) {
+      throw new AppError('Refresh session not found or expired.', HttpStatus.UNAUTHORIZED, ErrorCode.TOKEN_INVALID);
+    }
+
+    // Reuse detection: if a rotated/revoked refresh token is presented again, revoke the whole family
+    if (session.revokedAt) {
+      await RefreshSessionModel.updateMany(
+        { familyId: session.familyId, revokedAt: null },
+        { $set: { revokedAt: new Date(), revokedReason: 'TOKEN_REUSE_DETECTED' } }
+      );
+      await UserModel.findByIdAndUpdate(session.userId, { $inc: { tokenVersion: 1 } });
+      throw new AppError(
+        'Refresh token has already been used or revoked. Please log in again.',
+        HttpStatus.UNAUTHORIZED,
+        ErrorCode.TOKEN_INVALID
+      );
+    }
+
+    if (session.expiresAt <= new Date()) {
+      session.revokedAt = new Date();
+      session.revokedReason = 'EXPIRED';
+      await session.save();
+      throw new AppError('Refresh token has expired.', HttpStatus.UNAUTHORIZED, ErrorCode.TOKEN_EXPIRED);
+    }
+
+    const user = await UserModel.findById(session.userId);
     if (!user) {
       throw new AppError('User no longer exists.', HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED);
     }
 
     if (user.tokenVersion !== payload.tokenVersion) {
       throw new AppError(
-        'Refresh token has been invalidated. Please log in again.',
+        'Refresh session has been invalidated. Please log in again.',
         HttpStatus.UNAUTHORIZED,
         ErrorCode.TOKEN_INVALID
       );
     }
 
     if (user.status !== AccountStatus.ACTIVE) {
-      throw new AppError('Account is not active.', HttpStatus.UNAUTHORIZED, ErrorCode.ACCOUNT_INACTIVE);
+      throw new AppError('Account is not active.', HttpStatus.FORBIDDEN, ErrorCode.ACCOUNT_INACTIVE);
     }
 
-    const accessToken = JwtSecurity.generateTokenPair({
-      id: user._id.toString(),
-      email: user.email,
-      role: user.role,
-      tokenVersion: user.tokenVersion,
-    }).accessToken;
+    // Issue rotated token pair under the same familyId
+    const nextTokens = await this.issueAndStoreTokens(user, meta, session.familyId);
+    session.revokedAt = new Date();
+    session.revokedReason = 'ROTATED';
+    session.replacedByTokenHash = JwtSecurity.hashToken(nextTokens.refreshToken);
+    await session.save();
 
-    return { accessToken };
+    return nextTokens;
   }
 
-  async logout(userId: string): Promise<void> {
-    // Increment tokenVersion to invalidate all existing tokens for this user
+  async logout(userId: string, refreshToken?: string, meta?: RequestMeta): Promise<void> {
+    if (refreshToken) {
+      const tokenHash = JwtSecurity.hashToken(refreshToken);
+      await RefreshSessionModel.updateOne(
+        { userId, tokenHash, revokedAt: null },
+        { $set: { revokedAt: new Date(), revokedReason: 'USER_LOGOUT' } }
+      );
+    } else {
+      await RefreshSessionModel.updateMany(
+        { userId, revokedAt: null },
+        { $set: { revokedAt: new Date(), revokedReason: 'USER_LOGOUT_ALL' } }
+      );
+    }
+
+    // Increment tokenVersion so existing access tokens fail DB-backed checks immediately
     await UserModel.findByIdAndUpdate(userId, { $inc: { tokenVersion: 1 } });
 
     void auditService.log({
       action: AuditAction.USER_LOGGED_OUT,
       actorId: userId,
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
     });
+  }
+
+  async getMe(userId: string): Promise<SanitizedAuthUser> {
+    const user = await UserModel.findById(userId);
+    if (!user) {
+      throw new AppError('User not found.', HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND);
+    }
+    return toSanitizedUser(user);
   }
 }
 

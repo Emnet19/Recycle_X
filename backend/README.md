@@ -1,224 +1,150 @@
-# RecycleX Backend
+# RecycleX Backend — Day 1 Foundation
 
-Enterprise-grade REST API for the **RecycleX** waste collection and resource recovery platform.
-
-| | |
-|---|---|
-| **Runtime** | Node.js 22 |
-| **Language** | TypeScript 5 |
-| **Framework** | Express.js 4 |
-| **Database** | MongoDB via Mongoose 8 |
-| **Auth** | JWT (Access + Refresh tokens) |
-| **Hashing** | Argon2id |
-| **Validation** | Zod |
-| **Docs** | Swagger UI (`/api/v1/docs`) |
+Secure Node.js / Express / TypeScript / MongoDB REST API for the **RecycleX** waste collection and resource recovery platform (**Day 1 Scope**: Backend Foundation, Authentication, Initial RBAC, Account Approval Workflow, and Secure Initial Admin Setup).
 
 ---
 
-## Quick Start
+## Required Software & Dependencies
+
+- **Node.js**: `>= 22.x`
+- **npm**: `>= 10.x`
+- **MongoDB**: Local MongoDB Community Server (`>= 7.x`) or MongoDB Atlas URI
+- **Core Packages**: `express`, `mongoose`, `zod`, `jsonwebtoken`, `argon2`, `helmet`, `cors`, `express-rate-limit`, `dotenv`, `swagger-ui-express`
+- **Dev & Test Packages**: `typescript`, `tsx`, `vitest`, `supertest`, `mongodb-memory-server`
+
+---
+
+## Environment Variables & MongoDB Configuration
+
+1. Copy `.env.example` to `.env`:
+   ```bash
+   cp .env.example .env
+   ```
+2. Set required values in `.env` (the server validates all variables with Zod on startup and exits safely if required keys are missing or insecure):
+
+| Variable | Required | Description |
+|---|---|---|
+| `NODE_ENV` | No (default `development`) | `development`, `production`, or `test` |
+| `PORT` | No (default `5000`) | HTTP server port |
+| `API_PREFIX` | No (default `/api/v1`) | Base API prefix |
+| `MONGO_URI` | **Yes** | MongoDB connection URI (local or MongoDB Atlas) |
+| `JWT_ACCESS_SECRET` | **Yes** | Minimum 32-char secret (must differ from refresh secret) |
+| `JWT_REFRESH_SECRET` | **Yes** | Minimum 32-char secret (must differ from access secret) |
+| `JWT_ACCESS_EXPIRES_IN` | No (default `15m`) | Access JWT lifetime |
+| `JWT_REFRESH_EXPIRES_IN` | No (default `7d`) | Refresh JWT lifetime |
+| `ARGON_TIME_COST` | No (default `3`) | Argon2id iterations |
+| `ARGON_MEMORY_COST` | No (default `65536`) | Argon2id memory in KiB |
+| `ARGON_PARALLELISM` | No (default `4`) | Argon2id threads |
+| `CORS_ORIGIN` | No | Comma-separated allowed origins |
+| `AUTH_RATE_LIMIT_WINDOW_MS` | No (default `900000`) | Rate-limit window in ms |
+| `AUTH_RATE_LIMIT_MAX` | No (default `20`) | Max auth attempts per window |
+
+> **Important:** The server fails fast on startup if `MONGO_URI`, `JWT_ACCESS_SECRET`, or `JWT_REFRESH_SECRET` is missing, or if MongoDB is unreachable.
+
+---
+
+## Installation & Running
 
 ```bash
 cd backend
+
+# Install dependencies
 npm install
-cp .env.example .env        # Edit .env with your secrets
-npm run dev                 # Start dev server with hot-reload
-```
 
-The API will be available at **http://localhost:5000/api/v1**.
+# Run development server (hot-reload)
+npm run dev
 
----
-
-## Folder Structure
-
-```
-backend/
-├── .env.example            # Safe template — commit this, never .env
-├── package.json
-├── tsconfig.json
-└── src/
-    ├── server.ts           # Entry point: starts HTTP server & graceful shutdown
-    ├── app.ts              # Express app factory (middleware stack + routes)
-    │
-    ├── config/             # Application-wide configuration
-    │   ├── env.config.ts   # Zod-validated env parsing – single source of truth
-    │   └── logger.config.ts # Structured logger (timestamped, level-aware)
-    │
-    ├── database/
-    │   └── connection.ts   # Mongoose connect/disconnect with event listeners
-    │
-    ├── constants/          # Enums and static values shared across features
-    │   ├── roles.constant.ts       # UserRole enum (matches Flutter frontend roles)
-    │   ├── permissions.constant.ts # Granular permission strings for RBAC
-    │   ├── http-status.constant.ts # HTTP status code constants
-    │   └── error-codes.constant.ts # Application-specific error codes
-    │
-    ├── security/           # Security utilities (stateless, no DB calls)
-    │   ├── jwt.security.ts      # Token signing and verification (HS256)
-    │   ├── password.security.ts # Argon2id hash and verify wrappers
-    │   └── cors.security.ts     # CORS policy from env CORS_ORIGIN
-    │
-    ├── middleware/         # Express middleware (applied in app.ts or per-route)
-    │   ├── authenticate.middleware.ts    # JWT Bearer extraction + validation
-    │   ├── authorize.middleware.ts       # Role-based access control guard
-    │   ├── validate.middleware.ts        # Zod schema request validation
-    │   ├── error-handler.middleware.ts   # Global error envelope formatter
-    │   ├── not-found.middleware.ts       # 404 catch-all handler
-    │   └── request-logger.middleware.ts  # Per-request method/path/status/ms log
-    │
-    ├── shared/             # Cross-feature utilities and base types
-    │   ├── errors/
-    │   │   └── app-error.ts     # AppError class (statusCode + errorCode + message)
-    │   ├── types/
-    │   │   ├── express.d.ts     # Augments Express Request with req.user / req.token
-    │   │   └── common.types.ts  # PaginationParams, PaginatedResult<T>
-    │   └── utils/
-    │       └── api-response.ts  # ApiResponse.success/created/noContent helpers
-    │
-    ├── docs/
-    │   └── swagger.config.ts    # OpenAPI 3 spec object (expand paths per feature)
-    │
-    ├── routes/
-    │   └── index.ts        # Mounts all feature routers under env.API_PREFIX
-    │
-    └── features/           # ★ Feature-based modules (one folder per domain)
-        │
-        ├── auth/           # Registration, login, token refresh, logout
-        │   ├── auth.types.ts
-        │   ├── auth.validation.ts
-        │   ├── auth.service.ts
-        │   ├── auth.controller.ts
-        │   └── auth.routes.ts
-        │
-        ├── users/          # Profile, account status, admin user management
-        │   ├── user.types.ts
-        │   ├── user.model.ts       # Mongoose schema (Argon2 hash, lockout, tokenVersion)
-        │   ├── user.validation.ts
-        │   ├── user.service.ts
-        │   ├── user.controller.ts
-        │   └── user.routes.ts
-        │
-        ├── roles/          # Role definitions + maker-checker change requests (SoD)
-        │   ├── role.model.ts
-        │   ├── role-change-request.model.ts
-        │   ├── role.validation.ts
-        │   ├── role.service.ts       # Enforces requester ≠ reviewer (SoD)
-        │   ├── role.controller.ts
-        │   └── role.routes.ts
-        │
-        ├── collections/    # Scheduled & emergency pickup lifecycle
-        │   ├── collection.model.ts   # 2dsphere geospatial index on address.coordinates
-        │   ├── collection.validation.ts
-        │   ├── collection.service.ts
-        │   ├── collection.controller.ts
-        │   └── collection.routes.ts
-        │
-        ├── wallet/         # EcoCoin balances, ledger transactions, reward redemption
-        │   ├── wallet.model.ts       # Optimistic concurrency (version field)
-        │   ├── transaction.model.ts  # Immutable ledger entries
-        │   ├── wallet.validation.ts
-        │   ├── wallet.service.ts
-        │   ├── wallet.controller.ts
-        │   └── wallet.routes.ts
-        │
-        ├── company/        # Company profile + recyclable materials catalog
-        │   ├── company-material.model.ts
-        │   ├── company.validation.ts
-        │   ├── company.service.ts
-        │   ├── company.controller.ts
-        │   └── company.routes.ts
-        │
-        └── audit/          # Immutable tamper-evident audit log (Admin-only reads)
-            ├── audit-log.model.ts    # Pre-save hook blocks updates
-            ├── audit.service.ts      # Non-fatal async log writer
-            ├── audit.controller.ts
-            └── audit.routes.ts
+# Build for production & run compiled JS
+npm run build
+npm start
 ```
 
 ---
 
-## API Endpoints
+## Secure Initial Admin Setup
 
-| Method | Path | Auth | Role(s) | Description |
-|--------|------|------|---------|-------------|
-| `GET` | `/api/v1/health` | — | Public | Server health check |
-| `GET` | `/api/v1/docs` | — | Public | Swagger UI |
-| `POST` | `/api/v1/auth/register` | — | Public | Register a new user |
-| `POST` | `/api/v1/auth/login` | — | Public | Login and receive tokens |
-| `POST` | `/api/v1/auth/refresh-token` | — | Public | Refresh access token |
-| `POST` | `/api/v1/auth/logout` | ✅ JWT | Any | Invalidate session |
-| `GET` | `/api/v1/users/profile` | ✅ JWT | Any | Get own profile |
-| `PATCH` | `/api/v1/users/profile` | ✅ JWT | Any | Update own profile |
-| `GET` | `/api/v1/users` | ✅ JWT | Admin | List all users |
-| `PATCH` | `/api/v1/users/:id/status` | ✅ JWT | Admin | Change account status |
-| `GET` | `/api/v1/roles` | ✅ JWT | Any | List role definitions |
-| `POST` | `/api/v1/roles/requests` | ✅ JWT | Admin | Submit role change request |
-| `PATCH` | `/api/v1/roles/requests/:id/review` | ✅ JWT | Admin | Approve/Reject (SoD enforced) |
-| `POST` | `/api/v1/collections` | ✅ JWT | Customer | Create pickup request |
-| `GET` | `/api/v1/collections/my` | ✅ JWT | Customer | Own pickups |
-| `GET` | `/api/v1/collections/assigned` | ✅ JWT | Collector | Assigned pickups |
-| `PATCH` | `/api/v1/collections/:id/accept` | ✅ JWT | Collector | Accept a pickup |
-| `PATCH` | `/api/v1/collections/:id/status` | ✅ JWT | Collector/Admin | Update pickup status |
-| `GET` | `/api/v1/wallet/balance` | ✅ JWT | Any | EcoCoin balance |
-| `GET` | `/api/v1/wallet/transactions` | ✅ JWT | Any | Transaction history |
-| `POST` | `/api/v1/wallet/redeem` | ✅ JWT | Any | Redeem reward |
-| `GET` | `/api/v1/company/profile` | ✅ JWT | Company | Company profile |
-| `PATCH` | `/api/v1/company/profile` | ✅ JWT | Company | Update profile |
-| `GET` | `/api/v1/company/materials` | ✅ JWT | Company | Materials catalog |
-| `POST` | `/api/v1/company/materials` | ✅ JWT | Company | Add material |
-| `PATCH` | `/api/v1/company/materials/:materialId` | ✅ JWT | Company | Update material |
-| `DELETE` | `/api/v1/company/materials/:materialId` | ✅ JWT | Company | Deactivate material |
-| `GET` | `/api/v1/audit` | ✅ JWT | Admin | System audit log |
-| `GET` | `/api/v1/audit/users/:userId` | ✅ JWT | Admin | Per-user activity |
+Public `ADMIN` registration is disabled (`POST /api/v1/auth/register` rejects `role: "admin"`).  
+Provision the first administrator out-of-band using environment variables:
+
+```powershell
+# Example (PowerShell)
+$env:INITIAL_ADMIN_EMAIL="admin@recyclex.org"
+$env:INITIAL_ADMIN_PASSWORD="YourStrong!12+CharPassword"
+$env:INITIAL_ADMIN_FULL_NAME="System Administrator"
+$env:INITIAL_ADMIN_PHONE="+251911000000"
+npm run seed:admin
+```
+
+- Hashes password with **Argon2id**.
+- Validates 12+ character password complexity.
+- Seeds the 5 predefined RBAC roles in MongoDB (`customer`, `kebele_collector`, `community_collector`, `company`, `admin`).
+- **Duplicate protection**: refuses to create a second initial Admin if an `admin` account already exists.
 
 ---
 
-## npm Scripts
+## Day 1 API Endpoints
 
-| Command | Action |
-|---------|--------|
-| `npm run dev` | Start dev server with hot-reload (`tsx watch`) |
-| `npm run build` | Compile TypeScript to `dist/` |
-| `npm start` | Run compiled production build |
+| Method | Path | Auth | Role(s) | Purpose |
+|---|---|---|---|---|
+| `GET` | `/api/v1/health` | Public | — | Server & DB health check |
+| `GET` | `/api/v1/docs` | Public | — | Swagger UI docs |
+| `POST` | `/api/v1/auth/register` | Public (Rate-limited) | `customer`, `kebele_collector`, `community_collector`, `company` | Account registration |
+| `POST` | `/api/v1/auth/login` | Public (Rate-limited) | Active users | Login & issue tokens |
+| `POST` | `/api/v1/auth/refresh-token` | Public (Rate-limited) | Active users | Rotate refresh token pair |
+| `POST` | `/api/v1/auth/logout` | JWT | Active users | Revoke session(s) & bump `tokenVersion` |
+| `GET` | `/api/v1/auth/me` | JWT | Active users | Get authenticated user info |
+| `GET` | `/api/v1/users/profile` | JWT | Active users | View own profile |
+| `PATCH` | `/api/v1/users/profile` | JWT | Active users | Update allowed profile fields |
+| `GET` | `/api/v1/users/pending` | JWT | `admin` | List accounts awaiting approval |
+| `GET` | `/api/v1/users` | JWT | `admin` | List all users |
+| `PATCH` | `/api/v1/users/:id/approve` | JWT | `admin` | Approve `PENDING_APPROVAL` account |
+| `PATCH` | `/api/v1/users/:id/reject` | JWT | `admin` | Reject `PENDING_APPROVAL` account |
+| `PATCH` | `/api/v1/users/:id/status` | JWT | `admin` | Suspend / activate / deactivate user |
+| `GET` | `/api/v1/roles` | JWT | Active users | List RBAC role definitions |
+| `POST` | `/api/v1/roles/requests` | JWT | `admin` | Submit role-change request |
+| `PATCH` | `/api/v1/roles/requests/:id/review` | JWT | `admin` | Approve/reject role change (SoD enforced) |
+| `GET` | `/api/v1/audit` | JWT | `admin` | Read immutable audit logs |
+| `GET` | `/api/v1/audit/users/:userId` | JWT | `admin` | Read per-user audit history |
+
+> Pre-existing `collections`, `wallet`, and `company` feature files are intentionally unmounted during Day 1 and reserved for Days 2–4.
 
 ---
 
-## Security Architecture
+## Registration & Account Verification Note
 
-| Mechanism | Implementation |
-|-----------|---------------|
-| Password hashing | Argon2id (`timeCost=3`, `memoryCost=64 MB`) |
-| Session tokens | Short-lived JWT access (15 min) + Refresh (7 days) |
-| Token invalidation | `tokenVersion` field incremented on logout/role change |
-| Role enforcement | `authorizeRoles()` middleware on every protected route |
-| Input sanitisation | Zod validation on all request bodies — raw data never touches service layer |
-| Account lockout | `failedLoginAttempts` + `lockoutUntil` on `UserModel` (implemented in service phase) |
-| Separation of Duties | `role.service.ts` rejects when `requesterId === reviewerId` |
-| Audit immutability | `AuditLogSchema.pre('findOneAndUpdate')` throws to prevent tampering |
-| Security headers | `helmet()` applied globally in `app.ts` |
-| CORS | Whitelist-only via `CORS_ORIGIN` environment variable |
+- **Customer**: Self-registers into `ACTIVE` status (Day 1 has no external Email/SMS OTP provider configured yet; `isEmailVerified` and `isPhoneVerified` remain `false` until an external provider is integrated in a later phase).
+- **Kebele Collector / Community Collector / Company**: Self-registers into `PENDING_APPROVAL` status without tokens until approved by an `admin`.
+- **Admin**: No public registration; provisioned via `npm run seed:admin`.
 
 ---
 
-## Adding a New Feature
+## Security Controls Implemented
 
-Follow this checklist to add, e.g., a **notifications** feature:
+- **Argon2id password hashing** (`passwordHash` excluded from queries via `select: false`).
+- **Strong password policy** (minimum 12 chars, upper/lower/digit/special char via Zod).
+- **Generic login failure messages** (`Invalid email or password.`) checked prior to status disclosure, plus 5-attempt temporary lockout.
+- **Hashed refresh sessions & rotation**: refresh tokens stored as SHA-256 digests (`RefreshSession`), rotated on each use, with token-family revocation on reuse detection.
+- **DB-backed JWT authentication**: verifies signature, `tokenVersion`, and `AccountStatus.ACTIVE` on every protected request.
+- **Server-side RBAC & Separation of Duties**: blocks public Admin registration, blocks self-approval/self-status modification, and enforces `requesterId !== reviewerId && targetUserId !== reviewerId`.
+- **Rate limiting** on `/auth/register`, `/auth/login`, `/auth/refresh-token`.
+- **Safe error handling**: stack traces and secrets are never exposed in HTTP responses or logs.
 
+---
+
+## Running Tests & Postman
+
+```bash
+cd backend
+npm test                # Runs Vitest + Supertest Day 1 verification suite (uses in-memory model stubs)
+npm run test:integration # Runs full MongoDB integration tests (uses TEST_MONGO_URI or mongodb-memory-server)
+npm run typecheck
 ```
-src/features/notifications/
-├── notification.model.ts      # 1. Define Mongoose schema + TypeScript interface
-├── notification.types.ts      # 2. DTOs and enums (optional if types fit in model)
-├── notification.validation.ts # 3. Zod schemas for every request body/query
-├── notification.service.ts    # 4. Business logic – import model, throw AppError
-├── notification.controller.ts # 5. HTTP layer – call service, call ApiResponse.*
-└── notification.routes.ts     # 6. Mount authenticate/authorizeRoles/validate
+
+To run the integration tests against an already-running local MongoDB or Atlas URI (skipping `mongodb-memory-server` binary download):
+
+```powershell
+$env:MONGO_TEST_URI="mongodb://127.0.0.1:27017/recyclex_test"
+npm test
 ```
 
-Then register it in `src/routes/index.ts`:
-
-```ts
-import { notificationRoutes } from '../features/notifications/notification.routes';
-router.use('/notifications', notificationRoutes);
-```
-
-That is all — no other files need to change.
-
+Import `postman/RecycleX_Day1.postman_collection.json` into Postman to test endpoints manually.

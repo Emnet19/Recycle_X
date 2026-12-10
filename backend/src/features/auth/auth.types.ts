@@ -1,10 +1,11 @@
 import { UserRole } from '../../constants/roles.constant';
+import { AccountStatus } from '../users/user.types';
 
 export interface RegisterDto {
   email: string;
   password: string;
   role: UserRole;
-  fullName?: string;
+  fullName: string;
   phoneNumber: string;
   zoneOrSubcity?: string;
   companyName?: string;
@@ -16,19 +17,35 @@ export interface LoginDto {
   password: string;
 }
 
+export interface RequestMeta {
+  ipAddress?: string;
+  userAgent?: string;
+}
+
 export interface AuthTokens {
   accessToken: string;
   refreshToken: string;
 }
 
-export interface AuthResult {
-  user: {
-    id: string;
-    email: string;
-    role: UserRole;
-    fullName?: string;
-    status: string;
-  };
-  tokens: AuthTokens;
+export interface SanitizedAuthUser {
+  id: string;
+  email: string;
+  role: UserRole;
+  fullName: string;
+  phoneNumber: string;
+  status: AccountStatus;
+  zoneOrSubcity?: string;
+  companyName?: string;
+  registrationNumber?: string;
 }
 
+export interface RegisterResult {
+  user: SanitizedAuthUser;
+  requiresApproval: boolean;
+  tokens?: AuthTokens;
+}
+
+export interface AuthResult {
+  user: SanitizedAuthUser;
+  tokens: AuthTokens;
+}

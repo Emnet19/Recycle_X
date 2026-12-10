@@ -2,34 +2,41 @@ import mongoose from 'mongoose';
 import { env } from '../config/env.config';
 import { logger } from '../config/logger.config';
 
-export async function connectDatabase(): Promise<void> {
+export async function connectDatabase(uri: string = env.MONGO_URI): Promise<void> {
+  mongoose.connection.removeAllListeners('connected');
+  mongoose.connection.removeAllListeners('error');
+  mongoose.connection.removeAllListeners('disconnected');
+
+  mongoose.connection.on('connected', () => {
+    logger.info('MongoDB connection established successfully.');
+  });
+
+  mongoose.connection.on('error', (err) => {
+    logger.error('MongoDB connection error:', err instanceof Error ? err.message : 'Unknown DB error');
+  });
+
+  mongoose.connection.on('disconnected', () => {
+    logger.warn('MongoDB disconnected.');
+  });
+
   try {
-    mongoose.connection.on('connected', () => {
-      logger.info('MongoDB connection established successfully.');
-    });
-
-    mongoose.connection.on('error', (err) => {
-      logger.error('MongoDB connection error:', err);
-    });
-
-    mongoose.connection.on('disconnected', () => {
-      logger.warn('MongoDB disconnected.');
-    });
-
-    await mongoose.connect(env.MONGO_URI, {
+    await mongoose.connect(uri, {
       serverSelectionTimeoutMS: 5000,
     });
   } catch (error) {
-    logger.warn('Initial MongoDB connection failed. Running in offline/disconnected mode until DB is reachable.');
+    const reason = error instanceof Error ? error.message : 'Unknown connection error';
+    logger.error(`Failed to connect to MongoDB: ${reason}`);
+    throw new Error(`Database connection failed: ${reason}`);
   }
 }
 
 export async function disconnectDatabase(): Promise<void> {
   try {
-    await mongoose.connection.close();
-    logger.info('MongoDB connection closed.');
+    if (mongoose.connection.readyState !== 0) {
+      await mongoose.connection.close();
+      logger.info('MongoDB connection closed.');
+    }
   } catch (error) {
-    logger.error('Error closing MongoDB connection:', error);
+    logger.error('Error closing MongoDB connection:', error instanceof Error ? error.message : 'Unknown error');
   }
 }
-

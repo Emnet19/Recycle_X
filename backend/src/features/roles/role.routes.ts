@@ -3,7 +3,11 @@ import { roleController } from './role.controller';
 import { authenticate } from '../../middleware/authenticate.middleware';
 import { authorizeRoles } from '../../middleware/authorize.middleware';
 import { validate } from '../../middleware/validate.middleware';
-import { createRoleChangeRequestSchema, reviewRoleChangeRequestSchema } from './role.validation';
+import {
+  roleRequestParamsSchema,
+  createRoleChangeRequestSchema,
+  reviewRoleChangeRequestSchema,
+} from './role.validation';
 import { UserRole } from '../../constants/roles.constant';
 
 const router = Router();
@@ -24,9 +28,8 @@ router.post(
 router.patch(
   '/requests/:id/review',
   authorizeRoles(UserRole.ADMIN),
-  validate({ body: reviewRoleChangeRequestSchema }),
+  validate({ params: roleRequestParamsSchema, body: reviewRoleChangeRequestSchema }),
   roleController.reviewChangeRequest
 );
 
 export const roleRoutes = router;
-
