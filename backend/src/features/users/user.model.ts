@@ -2,6 +2,16 @@ import { Schema, model } from 'mongoose';
 import { IUser, AccountStatus } from './user.types';
 import { UserRole, ALL_ROLES } from '../../constants/roles.constant';
 
+const ApprovalInfoSchema = new Schema(
+  {
+    reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    reviewedAt: { type: Date },
+    decisionNotes: { type: String, trim: true },
+    rejectionReason: { type: String, trim: true },
+  },
+  { _id: false }
+);
+
 const UserSchema = new Schema<IUser>(
   {
     email: {
@@ -15,6 +25,7 @@ const UserSchema = new Schema<IUser>(
     passwordHash: {
       type: String,
       required: true,
+      select: false,
     },
     role: {
       type: String,
@@ -25,17 +36,20 @@ const UserSchema = new Schema<IUser>(
     status: {
       type: String,
       enum: Object.values(AccountStatus),
-      default: AccountStatus.ACTIVE,
+      default: AccountStatus.PENDING_APPROVAL,
       index: true,
     },
     fullName: {
       type: String,
+      required: true,
       trim: true,
     },
     phoneNumber: {
       type: String,
       required: true,
+      unique: true,
       trim: true,
+      index: true,
     },
     zoneOrSubcity: {
       type: String,
@@ -48,6 +62,17 @@ const UserSchema = new Schema<IUser>(
     registrationNumber: {
       type: String,
       trim: true,
+    },
+    isEmailVerified: {
+      type: Boolean,
+      default: false,
+    },
+    isPhoneVerified: {
+      type: Boolean,
+      default: false,
+    },
+    approvalInfo: {
+      type: ApprovalInfoSchema,
     },
     tokenVersion: {
       type: Number,
@@ -72,4 +97,3 @@ const UserSchema = new Schema<IUser>(
 );
 
 export const UserModel = model<IUser>('User', UserSchema);
-

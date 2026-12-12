@@ -1,10 +1,17 @@
 import { Router } from 'express';
 import { userController } from './user.controller';
 import { authenticate } from '../../middleware/authenticate.middleware';
-import { authorizeRoles } from '../../middleware/authorize.middleware';
+import { authorizePermissions } from '../../middleware/authorize.middleware';
 import { validate } from '../../middleware/validate.middleware';
-import { updateProfileSchema, updateStatusSchema } from './user.validation';
-import { UserRole } from '../../constants/roles.constant';
+import { Permission } from '../../constants/permissions.constant';
+import {
+  objectIdParamsSchema,
+  updateProfileSchema,
+  updateStatusSchema,
+  approveAccountSchema,
+  rejectAccountSchema,
+  listUsersQuerySchema,
+} from './user.validation';
 
 const router = Router();
 
@@ -12,15 +19,51 @@ const router = Router();
 router.get('/profile', authenticate, userController.getOwnProfile);
 router.patch('/profile', authenticate, validate({ body: updateProfileSchema }), userController.updateOwnProfile);
 
-// Admin-only user management routes
-router.get('/', authenticate, authorizeRoles(UserRole.ADMIN), userController.listUsers);
+// Admin-only user management & approval routes
+router.get(
+  '/pending',
+  authenticate,
+  authorizePermissions(Permission.USERS_READ_ALL),
+  validate({ query: listUsersQuerySchema }),
+  userController.listPendingApprovals
+);
+router.get(
+  '/',
+  authenticate,
+  authorizePermissions(Permission.USERS_READ_ALL),
+  validate({ query: listUsersQuerySchema }),
+  userController.listUsers
+);
+router.get(
+  '/:id',
+  authenticate,
+  authorizePermissions(Permission.USERS_READ_DETAIL),
+  validate({ params: objectIdParamsSchema }),
+  userController.getUserDetail
+);
+
+router.patch(
+  '/:id/approve',
+  authenticate,
+  authorizePermissions(Permission.USERS_MANAGE),
+  validate({ params: objectIdParamsSchema, body: approveAccountSchema }),
+  userController.approveAccount
+);
+
+router.patch(
+  '/:id/reject',
+  authenticate,
+  authorizePermissions(Permission.USERS_MANAGE),
+  validate({ params: objectIdParamsSchema, body: rejectAccountSchema }),
+  userController.rejectAccount
+);
+
 router.patch(
   '/:id/status',
   authenticate,
-  authorizeRoles(UserRole.ADMIN),
-  validate({ body: updateStatusSchema }),
+  authorizePermissions(Permission.USERS_STATUS_UPDATE),
+  validate({ params: objectIdParamsSchema, body: updateStatusSchema }),
   userController.updateStatus
 );
 
 export const userRoutes = router;
-

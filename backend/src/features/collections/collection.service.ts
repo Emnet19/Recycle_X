@@ -1,20 +1,25 @@
-import { CollectionModel, ICollection, PickupStatus, PickupType, WasteCategory } from './collection.model';
-import { WalletModel } from '../wallet/wallet.model';
-import { TransactionModel, TransactionType } from '../wallet/transaction.model';
+import { Types } from 'mongoose';
+import {
+  CollectionModel,
+  ICollection,
+  PickupStatus,
+  PickupType,
+  WasteCategory,
+} from './collection.model';
+import { UserModel } from '../users/user.model';
+import { AccountStatus } from '../users/user.types';
+import { UserRole } from '../../constants/roles.constant';
 import { auditService } from '../audit/audit.service';
 import { AuditAction } from '../audit/audit-log.model';
 import { AppError } from '../../shared/errors/app-error';
 import { HttpStatus } from '../../constants/http-status.constant';
 import { ErrorCode } from '../../constants/error-codes.constant';
 
-const PICKUP_EARN_COINS = 50;
-const EMERGENCY_PICKUP_FEE_COINS = 50;
-
-interface CreatePickupDto {
+export interface CreatePickupDto {
   type?: PickupType;
   categories: WasteCategory[];
   estimatedWeightKg?: number;
-  scheduledDate: string | Date;
+  scheduledDate: string;
   address: {
     street: string;
     subcity: string;
@@ -24,49 +29,150 @@ interface CreatePickupDto {
   notes?: string;
 }
 
+export interface ListPickupsOptions {
+  page: number;
+  limit: number;
+  status?: PickupStatus;
+  category?: WasteCategory;
+  subcity?: string;
+  customerId?: string;
+  collectorId?: string;
+}
+
+export interface PaginatedPickups {
+  items: ICollection[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+const STATUS_HISTORY_POPULATE = [
+  { path: 'customerId', select: 'fullName phoneNumber' },
+  { path: 'assignedCollectorId', select: 'fullName phoneNumber zoneOrSubcity' },
+  { path: 'companyId', select: 'fullName companyName' },
+];
+
+const CANCELLABLE_BY_CUSTOMER: readonly PickupStatus[] = [
+  PickupStatus.PENDING,
+  PickupStatus.ASSIGNED,
+  PickupStatus.ACCEPTED,
+];
+
+// Forward operational lifecycle a collector may drive on their own assignment.
+const COLLECTOR_TRANSITIONS: Record<string, readonly PickupStatus[]> = {
+  [PickupStatus.ASSIGNED]: [PickupStatus.ACCEPTED, PickupStatus.REJECTED],
+  [PickupStatus.ACCEPTED]: [PickupStatus.IN_PROGRESS],
+  [PickupStatus.IN_PROGRESS]: [PickupStatus.COMPLETED],
+};
+
+// Admin lifecycle. ASSIGNED is intentionally excluded here and handled by the
+// assignment endpoint so that a pickup can never become ASSIGNED without a collector.
+const ADMIN_TRANSITIONS: Record<string, readonly PickupStatus[]> = {
+  [PickupStatus.PENDING]: [PickupStatus.CANCELLED, PickupStatus.REJECTED],
+  [PickupStatus.ASSIGNED]: [PickupStatus.ACCEPTED, PickupStatus.REJECTED, PickupStatus.CANCELLED],
+  [PickupStatus.ACCEPTED]: [PickupStatus.IN_PROGRESS, PickupStatus.REJECTED, PickupStatus.CANCELLED],
+  [PickupStatus.IN_PROGRESS]: [PickupStatus.COMPLETED, PickupStatus.CANCELLED],
+  [PickupStatus.REJECTED]: [PickupStatus.CANCELLED],
+  [PickupStatus.COMPLETED]: [],
+  [PickupStatus.CANCELLED]: [],
+};
+
+const STATUSES_REQUIRING_ASSIGNMENT: readonly PickupStatus[] = [
+  PickupStatus.ACCEPTED,
+  PickupStatus.IN_PROGRESS,
+  PickupStatus.COMPLETED,
+];
+
+const COLLECTOR_ROLES: readonly UserRole[] = [
+  UserRole.KEBELE_COLLECTOR,
+  UserRole.COMMUNITY_COLLECTOR,
+];
+
+function toObjectId(id: string): Types.ObjectId {
+  return new Types.ObjectId(id);
+}
+
 export class CollectionService {
-  async createPickup(customerId: string, dto: CreatePickupDto): Promise<ICollection> {
-    // Emergency pickups cost 50 EcoCoins
-    if (dto.type === PickupType.EMERGENCY) {
-      const wallet = await WalletModel.findOne({ userId: customerId });
-      if (!wallet || wallet.balance < EMERGENCY_PICKUP_FEE_COINS) {
-        throw new AppError(
-          `Emergency pickup requires ${EMERGENCY_PICKUP_FEE_COINS} EcoCoins (you have ${wallet?.balance ?? 0}).`,
-          HttpStatus.BAD_REQUEST,
-          ErrorCode.CONFLICT
-        );
-      }
-      // Deduct fee
-      wallet.balance -= EMERGENCY_PICKUP_FEE_COINS;
-      wallet.totalSpent += EMERGENCY_PICKUP_FEE_COINS;
-      await wallet.save();
-
-      await TransactionModel.create({
-        walletId: wallet._id,
-        userId: customerId,
-        type: TransactionType.EMERGENCY_PICKUP_FEE,
-        amount: -EMERGENCY_PICKUP_FEE_COINS,
-        balanceAfter: wallet.balance,
-        description: 'Emergency pickup request fee',
-      });
+  private pushHistory(
+    pickup: ICollection,
+    status: PickupStatus,
+    actorId: string,
+    note?: string
+  ): void {
+    if (!pickup.statusHistory) {
+      pickup.statusHistory = [];
     }
+    pickup.statusHistory.push({
+      status,
+      changedBy: toObjectId(actorId),
+      changedAt: new Date(),
+      ...(note ? { note } : {}),
+    });
+  }
 
+  private async ensureActiveCollector(collectorId: string): Promise<void> {
+    const collector = await UserModel.findById(collectorId).select('role status');
+    if (!collector) {
+      throw new AppError('Collector not found.', HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR);
+    }
+    if (!COLLECTOR_ROLES.includes(collector.role)) {
+      throw new AppError(
+        'Assigned user is not a collector.',
+        HttpStatus.BAD_REQUEST,
+        ErrorCode.VALIDATION_ERROR
+      );
+    }
+    if (collector.status !== AccountStatus.ACTIVE) {
+      throw new AppError(
+        'Assigned collector account is not active.',
+        HttpStatus.BAD_REQUEST,
+        ErrorCode.VALIDATION_ERROR
+      );
+    }
+  }
+
+  private async ensureActiveCompany(companyId: string): Promise<void> {
+    const company = await UserModel.findById(companyId).select('role status');
+    if (!company) {
+      throw new AppError('Company not found.', HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR);
+    }
+    if (company.role !== UserRole.COMPANY) {
+      throw new AppError(
+        'Provided companyId does not belong to a company account.',
+        HttpStatus.BAD_REQUEST,
+        ErrorCode.VALIDATION_ERROR
+      );
+    }
+    if (company.status !== AccountStatus.ACTIVE) {
+      throw new AppError(
+        'Company account is not active.',
+        HttpStatus.BAD_REQUEST,
+        ErrorCode.VALIDATION_ERROR
+      );
+    }
+  }
+
+  async createPickup(customerId: string, dto: CreatePickupDto): Promise<ICollection> {
     const addressData = {
       street: dto.address.street,
       subcity: dto.address.subcity,
-      kebele: dto.address.kebele,
+      ...(dto.address.kebele ? { kebele: dto.address.kebele } : {}),
       ...(dto.address.coordinates
         ? {
             coordinates: {
               type: 'Point',
-              coordinates: [dto.address.coordinates.lng, dto.address.coordinates.lat] as [number, number],
+              coordinates: [dto.address.coordinates.lng, dto.address.coordinates.lat] as [
+                number,
+                number
+              ],
             },
           }
         : {}),
     };
 
     const pickup = await CollectionModel.create({
-      customerId,
+      customerId: toObjectId(customerId),
       type: dto.type ?? PickupType.SCHEDULED,
       categories: dto.categories,
       estimatedWeightKg: dto.estimatedWeightKg,
@@ -74,6 +180,14 @@ export class CollectionService {
       address: addressData,
       notes: dto.notes,
       status: PickupStatus.PENDING,
+      statusHistory: [
+        {
+          status: PickupStatus.PENDING,
+          changedBy: toObjectId(customerId),
+          changedAt: new Date(),
+          note: 'Pickup requested by customer.',
+        },
+      ],
     });
 
     void auditService.log({
@@ -87,108 +201,331 @@ export class CollectionService {
     return pickup;
   }
 
-  async listCustomerPickups(customerId: string): Promise<ICollection[]> {
-    return CollectionModel.find({ customerId })
-      .sort({ scheduledDate: -1 })
-      .populate('assignedCollectorId', 'fullName phoneNumber');
+  async listOwnPickups(customerId: string, options: ListPickupsOptions): Promise<PaginatedPickups> {
+    const filter: Record<string, unknown> = { customerId: toObjectId(customerId) };
+    if (options.status) filter.status = options.status;
+
+    return this.runPaginatedQuery(filter, options);
   }
 
-  async listAssignedPickups(collectorId: string): Promise<ICollection[]> {
-    return CollectionModel.find({ assignedCollectorId: collectorId })
-      .sort({ scheduledDate: -1 })
-      .populate('customerId', 'fullName phoneNumber');
-  }
+  async getOwnPickup(customerId: string, pickupId: string): Promise<ICollection> {
+    const pickup = await CollectionModel.findOne({
+      _id: toObjectId(pickupId),
+      customerId: toObjectId(customerId),
+    }).populate(STATUS_HISTORY_POPULATE);
 
-  async listPendingPickups(): Promise<ICollection[]> {
-    return CollectionModel.find({ status: PickupStatus.PENDING })
-      .sort({ scheduledDate: 1 })
-      .populate('customerId', 'fullName phoneNumber');
-  }
-
-  async acceptPickup(pickupId: string, collectorId: string): Promise<ICollection> {
-    const pickup = await CollectionModel.findById(pickupId);
     if (!pickup) {
       throw new AppError('Pickup request not found.', HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND);
     }
-    if (pickup.status !== PickupStatus.PENDING) {
+    return pickup;
+  }
+
+  async cancelOwnPickup(customerId: string, pickupId: string, note?: string): Promise<ICollection> {
+    const pickup = await CollectionModel.findOne({
+      _id: toObjectId(pickupId),
+      customerId: toObjectId(customerId),
+    });
+
+    if (!pickup) {
+      throw new AppError('Pickup request not found.', HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND);
+    }
+
+    if (!CANCELLABLE_BY_CUSTOMER.includes(pickup.status)) {
       throw new AppError(
-        `Cannot accept a pickup with status '${pickup.status}'.`,
+        `Pickup cannot be cancelled from status '${pickup.status}'.`,
         HttpStatus.BAD_REQUEST,
         ErrorCode.CONFLICT
       );
     }
 
-    pickup.assignedCollectorId = collectorId as unknown as typeof pickup.assignedCollectorId;
-    pickup.status = PickupStatus.ACCEPTED;
+    pickup.status = PickupStatus.CANCELLED;
+    this.pushHistory(pickup, PickupStatus.CANCELLED, customerId, note ?? 'Cancelled by customer.');
     await pickup.save();
 
     void auditService.log({
-      action: AuditAction.PICKUP_ACCEPTED,
-      actorId: collectorId,
+      action: AuditAction.PICKUP_CANCELLED,
+      actorId: customerId,
       targetId: pickupId,
       targetModel: 'Collection',
+      ...(note ? { metadata: { note } } : {}),
     });
 
     return pickup;
   }
 
-  async updateStatus(
+  async listAssignedPickups(
+    collectorId: string,
+    options: ListPickupsOptions
+  ): Promise<PaginatedPickups> {
+    const filter: Record<string, unknown> = { assignedCollectorId: toObjectId(collectorId) };
+    if (options.status) filter.status = options.status;
+
+    return this.runPaginatedQuery(filter, options);
+  }
+
+  async getAssignedPickup(collectorId: string, pickupId: string): Promise<ICollection> {
+    const pickup = await CollectionModel.findOne({
+      _id: toObjectId(pickupId),
+      assignedCollectorId: toObjectId(collectorId),
+    }).populate(STATUS_HISTORY_POPULATE);
+
+    if (!pickup) {
+      throw new AppError('Pickup request not found.', HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND);
+    }
+    return pickup;
+  }
+
+  /**
+   * Pending pickups within the collector's explicitly authorized service area
+   * (`User.zoneOrSubcity`). Collectors without an assigned zone see nothing.
+   */
+  async listAvailablePickups(
+    collectorId: string,
+    options: ListPickupsOptions
+  ): Promise<PaginatedPickups> {
+    const collector = await UserModel.findById(collectorId).select('zoneOrSubcity');
+    const zone = collector?.zoneOrSubcity?.trim().toLowerCase();
+
+    if (!zone) {
+      return { items: [], total: 0, page: options.page, limit: options.limit, totalPages: 0 };
+    }
+
+    const pending = await CollectionModel.find({ status: PickupStatus.PENDING })
+      .sort({ scheduledDate: 1 })
+      .populate(STATUS_HISTORY_POPULATE);
+
+    const filtered = pending.filter(
+      (pickup) => pickup.address.subcity?.trim().toLowerCase() === zone
+    );
+    const total = filtered.length;
+    const start = (options.page - 1) * options.limit;
+
+    return {
+      items: filtered.slice(start, start + options.limit),
+      total,
+      page: options.page,
+      limit: options.limit,
+      totalPages: Math.ceil(total / options.limit),
+    };
+  }
+
+  async updateAssignedStatus(
+    collectorId: string,
     pickupId: string,
-    actorId: string,
     status: PickupStatus,
-    actualWeightKg?: number
+    options?: { actualWeightKg?: number; note?: string }
   ): Promise<ICollection> {
-    const pickup = await CollectionModel.findById(pickupId);
+    const pickup = await CollectionModel.findOne({
+      _id: toObjectId(pickupId),
+      assignedCollectorId: toObjectId(collectorId),
+    });
+
     if (!pickup) {
       throw new AppError('Pickup request not found.', HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND);
     }
 
-    pickup.status = status;
-    if (actualWeightKg) pickup.estimatedWeightKg = actualWeightKg;
-
-    if (status === PickupStatus.COMPLETED) {
-      pickup.completedAt = new Date();
-
-      // Award EcoCoins to customer on completion
-      const coinsEarned = PICKUP_EARN_COINS;
-      pickup.coinRewardEarned = coinsEarned;
-
-      const wallet = await WalletModel.findOneAndUpdate(
-        { userId: pickup.customerId },
-        { $inc: { balance: coinsEarned, totalEarned: coinsEarned } },
-        { new: true }
+    const allowed = COLLECTOR_TRANSITIONS[pickup.status] ?? [];
+    if (!allowed.includes(status)) {
+      throw new AppError(
+        `Invalid status transition from '${pickup.status}' to '${status}'.`,
+        HttpStatus.BAD_REQUEST,
+        ErrorCode.CONFLICT
       );
-
-      if (wallet) {
-        await TransactionModel.create({
-          walletId: wallet._id,
-          userId: pickup.customerId,
-          type: TransactionType.EARN,
-          amount: coinsEarned,
-          balanceAfter: wallet.balance,
-          description: `Recycling reward for pickup #${pickupId.slice(-6).toUpperCase()}`,
-          referenceId: pickupId,
-        });
-      }
-
-      void auditService.log({
-        action: AuditAction.PICKUP_COMPLETED,
-        actorId,
-        targetId: pickupId,
-        targetModel: 'Collection',
-        metadata: { coinsEarned, customerId: pickup.customerId.toString() },
-      });
-    } else if (status === PickupStatus.CANCELLED) {
-      void auditService.log({
-        action: AuditAction.PICKUP_CANCELLED,
-        actorId,
-        targetId: pickupId,
-        targetModel: 'Collection',
-      });
     }
 
+    pickup.status = status;
+    if (status === PickupStatus.COMPLETED) {
+      pickup.completedAt = new Date();
+      if (options?.actualWeightKg !== undefined) {
+        pickup.actualWeightKg = options.actualWeightKg;
+      }
+    }
+    if (status === PickupStatus.REJECTED) {
+      // Release the assignment so an administrator can reassign.
+      pickup.assignedCollectorId = undefined;
+    }
+    this.pushHistory(pickup, status, collectorId, options?.note);
     await pickup.save();
+
+    const action =
+      status === PickupStatus.COMPLETED
+        ? AuditAction.PICKUP_COMPLETED
+        : status === PickupStatus.ACCEPTED
+          ? AuditAction.PICKUP_ACCEPTED
+          : status === PickupStatus.REJECTED
+            ? AuditAction.PICKUP_REJECTED
+            : AuditAction.PICKUP_STATUS_CHANGED;
+
+    void auditService.log({
+      action,
+      actorId: collectorId,
+      targetId: pickupId,
+      targetModel: 'Collection',
+      metadata: { status, ...(options?.actualWeightKg !== undefined && { actualWeightKg: options.actualWeightKg }) },
+    });
+
     return pickup;
+  }
+
+  async adminListPickups(options: ListPickupsOptions): Promise<PaginatedPickups> {
+    const filter: Record<string, unknown> = {};
+    if (options.status) filter.status = options.status;
+    if (options.category) filter.categories = options.category;
+    if (options.subcity) filter['address.subcity'] = options.subcity;
+    if (options.customerId) filter.customerId = toObjectId(options.customerId);
+    if (options.collectorId) filter.assignedCollectorId = toObjectId(options.collectorId);
+
+    return this.runPaginatedQuery(filter, options);
+  }
+
+  async adminGetPickup(pickupId: string): Promise<ICollection> {
+    const pickup = await CollectionModel.findById(toObjectId(pickupId)).populate(
+      STATUS_HISTORY_POPULATE
+    );
+    if (!pickup) {
+      throw new AppError('Pickup request not found.', HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND);
+    }
+    return pickup;
+  }
+
+  async assignCollector(
+    adminId: string,
+    pickupId: string,
+    dto: { collectorId: string; companyId?: string; note?: string }
+  ): Promise<ICollection> {
+    const pickup = await CollectionModel.findById(toObjectId(pickupId));
+    if (!pickup) {
+      throw new AppError('Pickup request not found.', HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND);
+    }
+
+    const assignable: readonly PickupStatus[] = [
+      PickupStatus.PENDING,
+      PickupStatus.ASSIGNED,
+      PickupStatus.REJECTED,
+    ];
+    if (!assignable.includes(pickup.status)) {
+      throw new AppError(
+        `A pickup in status '${pickup.status}' cannot be assigned.`,
+        HttpStatus.BAD_REQUEST,
+        ErrorCode.CONFLICT
+      );
+    }
+
+    await this.ensureActiveCollector(dto.collectorId);
+    if (dto.companyId) {
+      await this.ensureActiveCompany(dto.companyId);
+    }
+
+    pickup.assignedCollectorId = toObjectId(dto.collectorId);
+    if (dto.companyId) {
+      pickup.companyId = toObjectId(dto.companyId);
+    }
+    pickup.status = PickupStatus.ASSIGNED;
+    this.pushHistory(
+      pickup,
+      PickupStatus.ASSIGNED,
+      adminId,
+      dto.note ?? `Assigned to collector ${dto.collectorId}.`
+    );
+    await pickup.save();
+
+    void auditService.log({
+      action: AuditAction.PICKUP_ASSIGNED,
+      actorId: adminId,
+      targetId: pickupId,
+      targetModel: 'Collection',
+      metadata: {
+        collectorId: dto.collectorId,
+        ...(dto.companyId && { companyId: dto.companyId }),
+      },
+    });
+
+    return pickup;
+  }
+
+  async adminUpdateStatus(
+    adminId: string,
+    pickupId: string,
+    status: PickupStatus,
+    options?: { actualWeightKg?: number; note?: string }
+  ): Promise<ICollection> {
+    const pickup = await CollectionModel.findById(toObjectId(pickupId));
+    if (!pickup) {
+      throw new AppError('Pickup request not found.', HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND);
+    }
+
+    if (status === PickupStatus.ASSIGNED) {
+      throw new AppError(
+        'Use the assignment endpoint to assign or reassign a collector.',
+        HttpStatus.BAD_REQUEST,
+        ErrorCode.VALIDATION_ERROR
+      );
+    }
+
+    const allowed = ADMIN_TRANSITIONS[pickup.status] ?? [];
+    if (!allowed.includes(status)) {
+      throw new AppError(
+        `Invalid status transition from '${pickup.status}' to '${status}'.`,
+        HttpStatus.BAD_REQUEST,
+        ErrorCode.CONFLICT
+      );
+    }
+
+    if (STATUSES_REQUIRING_ASSIGNMENT.includes(status) && !pickup.assignedCollectorId) {
+      throw new AppError(
+        `Status '${status}' requires an assigned collector.`,
+        HttpStatus.BAD_REQUEST,
+        ErrorCode.CONFLICT
+      );
+    }
+
+    pickup.status = status;
+    if (status === PickupStatus.COMPLETED) {
+      pickup.completedAt = new Date();
+      if (options?.actualWeightKg !== undefined) {
+        pickup.actualWeightKg = options.actualWeightKg;
+      }
+    }
+    this.pushHistory(pickup, status, adminId, options?.note);
+    await pickup.save();
+
+    void auditService.log({
+      action:
+        status === PickupStatus.COMPLETED
+          ? AuditAction.PICKUP_COMPLETED
+          : status === PickupStatus.CANCELLED
+            ? AuditAction.PICKUP_CANCELLED
+            : AuditAction.PICKUP_STATUS_CHANGED,
+      actorId: adminId,
+      targetId: pickupId,
+      targetModel: 'Collection',
+      metadata: { status },
+    });
+
+    return pickup;
+  }
+
+  private async runPaginatedQuery(
+    filter: Record<string, unknown>,
+    options: ListPickupsOptions
+  ): Promise<PaginatedPickups> {
+    const skip = (options.page - 1) * options.limit;
+    const [items, total] = await Promise.all([
+      CollectionModel.find(filter)
+        .sort({ scheduledDate: -1 })
+        .skip(skip)
+        .limit(options.limit)
+        .populate(STATUS_HISTORY_POPULATE),
+      CollectionModel.countDocuments(filter),
+    ]);
+
+    return {
+      items,
+      total,
+      page: options.page,
+      limit: options.limit,
+      totalPages: Math.ceil(total / options.limit),
+    };
   }
 }
 

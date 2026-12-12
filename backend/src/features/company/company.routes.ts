@@ -1,24 +1,42 @@
 import { Router } from 'express';
 import { companyController } from './company.controller';
 import { authenticate } from '../../middleware/authenticate.middleware';
-import { authorizeRoles } from '../../middleware/authorize.middleware';
+import { authorizeRoles, authorizePermissions } from '../../middleware/authorize.middleware';
 import { validate } from '../../middleware/validate.middleware';
-import { updateCompanyProfileSchema, createMaterialSchema, updateMaterialSchema } from './company.validation';
+import { Permission } from '../../constants/permissions.constant';
 import { UserRole } from '../../constants/roles.constant';
+import {
+  companyCollectionIdParamsSchema,
+  companyCollectionsQuerySchema,
+  updateCompanyProfileSchema,
+} from './company.validation';
 
 const router = Router();
 
 router.use(authenticate, authorizeRoles(UserRole.COMPANY));
 
-// Company profile
-router.get('/profile', companyController.getProfile);
-router.patch('/profile', validate({ body: updateCompanyProfileSchema }), companyController.updateProfile);
+// Own company profile
+router.get('/profile', authorizePermissions(Permission.PROFILE_READ_OWN), companyController.getProfile);
+router.patch(
+  '/profile',
+  authorizePermissions(Permission.COMPANY_PROFILE_MANAGE),
+  validate({ body: updateCompanyProfileSchema }),
+  companyController.updateProfile
+);
 
-// Recyclable materials catalog
-router.get('/materials', companyController.listMaterials);
-router.post('/materials', validate({ body: createMaterialSchema }), companyController.createMaterial);
-router.patch('/materials/:materialId', validate({ body: updateMaterialSchema }), companyController.updateMaterial);
-router.delete('/materials/:materialId', companyController.deleteMaterial);
+// Collection records tied to this company only
+router.get(
+  '/collections',
+  authorizePermissions(Permission.COMPANY_COLLECTIONS_VIEW),
+  validate({ query: companyCollectionsQuerySchema }),
+  companyController.listCollections
+);
+
+router.get(
+  '/collections/:id',
+  authorizePermissions(Permission.COMPANY_COLLECTIONS_VIEW),
+  validate({ params: companyCollectionIdParamsSchema }),
+  companyController.getCollection
+);
 
 export const companyRoutes = router;
-

@@ -1,11 +1,9 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../components/customer_bottom_nav.dart';
 import '../../../auth/providers/auth_provider.dart';
 
-/// Customer home dashboard — entry point after a customer logs in.
-/// Displays quick actions, recent pickups, eco-stats, nearby collectors.
 class CustomerHomePage extends StatelessWidget {
   const CustomerHomePage({super.key});
 
@@ -13,6 +11,7 @@ class CustomerHomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final name = auth.appUser?.displayName ?? 'Recycler';
+    final role = auth.appUser?.role ?? 'customer';
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -20,236 +19,57 @@ class CustomerHomePage extends StatelessWidget {
         backgroundColor: AppColors.surface,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'RecycleX',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.greenText,
-              ),
-            ),
-            Text(
-              'Hello, $name 👋',
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.notifications_outlined, color: AppColors.greenText),
-            onPressed: () =>
-                Navigator.pushNamed(context, '/notifications'),
-          ),
-        ],
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('RecycleX', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.greenText)),
+          Text('Hello, $name', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+        ]),
+        actions: [IconButton(icon: const Icon(Icons.person_outline, color: AppColors.greenText), onPressed: () => Navigator.pushNamed(context, '/profile'))],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ── EcoCoins banner (Requirement 4: 100 Initial EcoCoins) ───
-            _EcoCoinsBanner(ecoCoins: auth.appUser?.ecoCoins ?? 100),
-
-            const SizedBox(height: 24),
-
-            // ── Quick actions ────────────────────────────────────────
-            const Text(
-              'Quick Actions',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: double.infinity, padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(gradient: LinearGradient(colors: [AppColors.primary, AppColors.primary.withBlue(70)], begin: Alignment.topLeft, end: Alignment.bottomRight), borderRadius: BorderRadius.circular(20)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Signed in (Day 1 Backend)', style: TextStyle(color: Colors.white70, fontSize: 13)),
+              const SizedBox(height: 6),
+              Text(name, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text(role, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+            ]),
+          ),
+          const SizedBox(height: 20),
+          const Text('Day 1 Integration Status', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+          const SizedBox(height: 10),
+          _statusCard('Auth (register/login/me/logout)', true),
+          _statusCard('Profile (view/update)', true),
+          _statusCard('Collections / wallet / company APIs', false, note: 'Not mounted in Day 1 backend'),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity, height: 48,
+            child: ElevatedButton(
+              onPressed: () => Navigator.pushNamed(context, '/profile'),
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.buttonGreen, foregroundColor: AppColors.buttonText, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+              child: const Text('Open Profile', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.buttonText)),
             ),
-            const SizedBox(height: 12),
-            _QuickActionsGrid(),
-
-            const SizedBox(height: 24),
-
-            // ── Recent pickups ───────────────────────────────────────
-            const Text(
-              'Recent Pickups',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 12),
-            _RecentPickupsPlaceholder(),
-          ],
-        ),
+          ),
+        ]),
       ),
       bottomNavigationBar: const CustomerBottomNav(currentIndex: 0),
     );
   }
-}
 
-// ─── EcoCoins Banner ─────────────────────────────────────────────────────────
-class _EcoCoinsBanner extends StatelessWidget {
-  final int ecoCoins;
-  const _EcoCoinsBanner({required this.ecoCoins});
-
-  @override
-  Widget build(BuildContext context) {
+  static Widget _statusCard(String title, bool ok, {String? note}) {
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [AppColors.primary, AppColors.primary.withBlue(70)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x1A0A8037),
-            blurRadius: 12,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Your EcoCoins',
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '$ecoCoins',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 36,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const Text(
-                  '100 Welcome EcoCoins active • Earn more by recycling!',
-                  style: TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          const Icon(Icons.eco, size: 60, color: Colors.white30),
-        ],
-      ),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.border)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(ok ? Icons.check_circle : Icons.hourglass_bottom, color: ok ? AppColors.greenText : Colors.orange, size: 20),
+        const SizedBox(width: 10),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.textPrimary)), if (note != null) Text(note, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary))])),
+      ]),
     );
   }
 }
-
-// ─── Quick Actions Grid ───────────────────────────────────────────────────────
-class _QuickActionsGrid extends StatelessWidget {
-  final List<_ActionItem> _actions = const [
-    _ActionItem(Icons.add_circle_outline, 'Schedule\nPickup', '/schedule-pickup'),
-    _ActionItem(Icons.flash_on_outlined, 'Emergency\nPickup', '/emergency-pickup'),
-    _ActionItem(Icons.map_outlined, 'Nearby\nCollectors', '/map'),
-    _ActionItem(Icons.history, 'Collection\nHistory', '/collection-history'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        childAspectRatio: 1.4,
-      ),
-      itemCount: _actions.length,
-      itemBuilder: (ctx, i) {
-        final a = _actions[i];
-        return GestureDetector(
-          onTap: () => Navigator.pushNamed(context, a.route),
-          child: Container(
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x0D000000),
-                  blurRadius: 8,
-                  offset: Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(a.icon, color: AppColors.primary, size: 32),
-                const SizedBox(height: 8),
-                Text(
-                  a.label,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _ActionItem {
-  final IconData icon;
-  final String label;
-  final String route;
-  const _ActionItem(this.icon, this.label, this.route);
-}
-
-// ─── Recent Pickups Placeholder ───────────────────────────────────────────────
-class _RecentPickupsPlaceholder extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: const Column(
-        children: [
-          Icon(Icons.inbox_outlined,
-              size: 48, color: AppColors.textSecondary),
-          SizedBox(height: 8),
-          Text(
-            'No pickups yet',
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          Text(
-            'Schedule your first pickup above.',
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 12,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-

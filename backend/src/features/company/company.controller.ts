@@ -1,6 +1,16 @@
 import { Request, Response, NextFunction } from 'express';
 import { companyService } from './company.service';
+import { PickupStatus } from '../collections/collection.model';
 import { ApiResponse } from '../../shared/utils/api-response';
+
+function extractListOptions(req: Request): { page: number; limit: number; status?: PickupStatus } {
+  const query = req.query as Record<string, unknown>;
+  return {
+    page: Number(query.page) || 1,
+    limit: Number(query.limit) || 20,
+    status: query.status as PickupStatus | undefined,
+  };
+}
 
 export class CompanyController {
   async getProfile(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -21,39 +31,24 @@ export class CompanyController {
     }
   }
 
-  async listMaterials(req: Request, res: Response, next: NextFunction): Promise<void> {
+  async listCollections(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const materials = await companyService.listMaterials(req.user!.id);
-      ApiResponse.success(res, materials);
+      const result = await companyService.listCollections(req.user!.id, extractListOptions(req));
+      ApiResponse.success(res, result.items, undefined, undefined, {
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPages: result.totalPages,
+      });
     } catch (error) {
       next(error);
     }
   }
 
-  async createMaterial(req: Request, res: Response, next: NextFunction): Promise<void> {
+  async getCollection(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const material = await companyService.createMaterial(req.user!.id, req.body);
-      ApiResponse.created(res, material, 'Material added successfully.');
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  async updateMaterial(req: Request, res: Response, next: NextFunction): Promise<void> {
-    try {
-      const { materialId } = req.params;
-      const material = await companyService.updateMaterial(req.user!.id, materialId, req.body);
-      ApiResponse.success(res, material, 'Material updated.');
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  async deleteMaterial(req: Request, res: Response, next: NextFunction): Promise<void> {
-    try {
-      const { materialId } = req.params;
-      await companyService.deleteMaterial(req.user!.id, materialId);
-      ApiResponse.noContent(res);
+      const collection = await companyService.getCollection(req.user!.id, req.params.id);
+      ApiResponse.success(res, collection);
     } catch (error) {
       next(error);
     }
@@ -61,4 +56,3 @@ export class CompanyController {
 }
 
 export const companyController = new CompanyController();
-

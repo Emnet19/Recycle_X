@@ -6,9 +6,9 @@ import { corsOptions } from './security/cors.security';
 import { requestLogger } from './middleware/request-logger.middleware';
 import { errorHandler } from './middleware/error-handler.middleware';
 import { notFoundHandler } from './middleware/not-found.middleware';
-import { apiRouter } from './routes';
+import { createApiRouter, ApiRouterOptions } from './routes';
 
-export function createApp(): Application {
+export function createApp(options: ApiRouterOptions = {}): Application {
   const app = express();
 
   // ── Security Headers ─────────────────────────────────────────────────────
@@ -23,7 +23,7 @@ export function createApp(): Application {
   app.use(requestLogger);
 
   // ── API Routes ───────────────────────────────────────────────────────────
-  app.use(env.API_PREFIX, apiRouter);
+  app.use(env.API_PREFIX, createApiRouter(options));
 
   // ── 404 Handler ──────────────────────────────────────────────────────────
   app.use(notFoundHandler);
@@ -33,4 +33,3 @@ export function createApp(): Application {
 
   return app;
 }
-

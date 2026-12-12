@@ -1,0 +1,149 @@
+{
+  "info": {
+    "name": "RecycleX Backend — Day 1 Auth, RBAC & Approvals",
+    "description": "Postman collection for RecycleX Day 1 endpoints (Health, Auth, User Profile, Admin Approvals, Role Requests, Audit Logs).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api/v1" },
+    { "key": "accessToken", "value": "" },
+    { "key": "refreshToken", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "targetUserId", "value": "" },
+    { "key": "roleRequestId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01. Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "02. Register Customer",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fullName\": \"Abebe Kebede\",\n  \"email\": \"abebe@example.com\",\n  \"phoneNumber\": \"+251 911223344\",\n  \"password\": \"RecycleX@2026!Strong\",\n  \"role\": \"customer\"\n}"
+        }
+      }
+    },
+    {
+      "name": "03. Register Kebele Collector (Pending Approval)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fullName\": \"Kebele Collector\",\n  \"email\": \"collector@example.com\",\n  \"phoneNumber\": \"+251 922334455\",\n  \"password\": \"RecycleX@2026!Strong\",\n  \"role\": \"kebele_collector\",\n  \"zoneOrSubcity\": \"Bole Woreda 03\"\n}"
+        }
+      }
+    },
+    {
+      "name": "04. Login",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"abebe@example.com\",\n  \"password\": \"RecycleX@2026!Strong\"\n}"
+        }
+      }
+    },
+    {
+      "name": "05. Refresh Token (Rotation)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/refresh-token",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "06. Get Current User (/auth/me)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/auth/me"
+      }
+    },
+    {
+      "name": "07. Logout",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/auth/logout",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "08. Admin — List Pending Accounts",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": "{{baseUrl}}/users/pending"
+      }
+    },
+    {
+      "name": "09. Admin — Approve Pending Account",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/users/{{targetUserId}}/approve",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"decisionNotes\": \"Verified municipal badge.\"\n}"
+        }
+      }
+    },
+    {
+      "name": "10. Admin — Reject Pending Account",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/users/{{targetUserId}}/reject",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Incomplete municipal verification documents.\"\n}"
+        }
+      }
+    },
+    {
+      "name": "11. Admin — List Roles",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": "{{baseUrl}}/roles"
+      }
+    },
+    {
+      "name": "12. Admin — View Audit Logs",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": "{{baseUrl}}/audit"
+      }
+    }
+  ]
+}
