@@ -1,9 +1,18 @@
 import { z } from 'zod';
 import { AccountStatus } from './user.types';
 import { phoneNumberSchema } from '../auth/auth.validation';
+import { UserRole } from '../../constants/roles.constant';
 
 export const objectIdParamsSchema = z.object({
   id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid user ID format.'),
+});
+
+export const listUsersQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  status: z.nativeEnum(AccountStatus).optional(),
+  role: z.nativeEnum(UserRole).optional(),
+  search: z.string().trim().max(120).optional(),
 });
 
 export const updateProfileSchema = z

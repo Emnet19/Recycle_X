@@ -6,6 +6,8 @@ import { createAuthRouter } from '../features/auth/auth.routes';
 import { userRoutes } from '../features/users/user.routes';
 import { roleRoutes } from '../features/roles/role.routes';
 import { auditRoutes } from '../features/audit/audit.routes';
+import { collectionRoutes } from '../features/collections/collection.routes';
+import { companyRoutes } from '../features/company/company.routes';
 import { swaggerSpec } from '../docs/swagger.config';
 import { authRateLimiter } from '../middleware/rate-limit.middleware';
 
@@ -39,12 +41,16 @@ export function createApiRouter(options: ApiRouterOptions = {}): Router {
   );
 
   // ── Day 1 Core Security & Account Routes ─────────────────────────────────────
-  // Note: collections, wallet, and company modules are preserved on disk for Days 2-4
-  // and intentionally unmounted during Day 1.
   router.use('/auth', createAuthRouter(options.authLimiter ?? authRateLimiter));
   router.use('/users', userRoutes);
   router.use('/roles', roleRoutes);
   router.use('/audit', auditRoutes);
+
+  // ── Day 2 Core Application Routes ────────────────────────────────────────────
+  // Pickup requests, collector operations, admin assignment, and company records.
+  // Wallet / financial modules remain intentionally unmounted (postponed).
+  router.use('/collections', collectionRoutes);
+  router.use('/company', companyRoutes);
 
   return router;
 }

@@ -1,7 +1,25 @@
 import { Request, Response, NextFunction } from 'express';
-import { userService } from './user.service';
+import { userService, ListUsersFilters } from './user.service';
 import { ApiResponse } from '../../shared/utils/api-response';
 import { AccountStatus } from './user.types';
+import { UserRole } from '../../constants/roles.constant';
+
+function extractListFilters(req: Request): ListUsersFilters {
+  const query = req.query as Record<string, unknown>;
+  return {
+    page: Math.max(1, Number(query.page) || 1),
+    limit: Math.min(100, Math.max(1, Number(query.limit) || 20)),
+    status:
+      typeof query.status === 'string' && Object.values(AccountStatus).includes(query.status as AccountStatus)
+        ? (query.status as AccountStatus)
+        : undefined,
+    role:
+      typeof query.role === 'string' && Object.values(UserRole).includes(query.role as UserRole)
+        ? (query.role as UserRole)
+        : undefined,
+    search: typeof query.search === 'string' ? query.search : undefined,
+  };
+}
 
 export class UserController {
   async getOwnProfile(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -24,15 +42,11 @@ export class UserController {
 
   async listUsers(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const page = Math.max(1, Number(req.query.page) || 1);
-      const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
-      const status = typeof req.query.status === 'string' && Object.values(AccountStatus).includes(req.query.status as AccountStatus)
-        ? (req.query.status as AccountStatus)
-        : undefined;
-      const result = await userService.listUsers(page, limit, status);
+      const filters = extractListFilters(req);
+      const result = await userService.listUsers(filters);
       ApiResponse.success(res, result.users, undefined, 200, {
         page: result.page,
-        limit,
+        limit: filters.limit,
         total: result.total,
         totalPages: result.totalPages,
       });
@@ -41,14 +55,25 @@ export class UserController {
     }
   }
 
+  async getUserDetail(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const user = await userService.getUserById(req.params.id);
+      ApiResponse.success(res, user);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async listPendingApprovals(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const page = Math.max(1, Number(req.query.page) || 1);
-      const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
-      const result = await userService.listUsers(page, limit, AccountStatus.PENDING_APPROVAL);
+      const filters = extractListFilters(req);
+      const result = await userService.listUsers({
+        ...filters,
+        status: AccountStatus.PENDING_APPROVAL,
+      });
       ApiResponse.success(res, result.users, undefined, 200, {
         page: result.page,
-        limit,
+        limit: filters.limit,
         total: result.total,
         totalPages: result.totalPages,
       });

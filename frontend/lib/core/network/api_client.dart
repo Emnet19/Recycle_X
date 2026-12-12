@@ -1,88 +1,85 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'api_endpoints.dart';
 
-/// Thin HTTP client wrapper.
-/// All feature services call this instead of using [http] directly,
-/// so auth headers and base URL are handled in one place.
+/// Thin HTTP client wrapper for RecycleX backend.
 class ApiClient {
   ApiClient._();
 
-  static String? _authToken;
+  static String? _accessToken;
+  static String? _refreshToken;
 
-  static void setToken(String token) => _authToken = token;
-  static void clearToken() => _authToken = null;
+  static String? get accessToken => _accessToken;
+  static String? get refreshToken => _refreshToken;
 
-  static Map<String, String> get _headers => {
-        'Content-Type': 'application/json',
-        if (_authToken != null) 'Authorization': 'Bearer $_authToken',
+  static void setTokens({String? accessToken, String? refreshToken}) {
+    _accessToken = accessToken ?? _accessToken;
+    _refreshToken = refreshToken ?? _refreshToken;
+  }
+
+  static void clearTokens() {
+    _accessToken = null;
+    _refreshToken = null;
+  }
+
+  static Map<String, String> _headers({bool json = true, bool auth = true}) => {
+        if (json) 'Content-Type': 'application/json',
+        if (auth && _accessToken != null) 'Authorization': 'Bearer $_accessToken',
       };
 
-  // ─── GET ──────────────────────────────────────────────────────────────────
-  static Future<dynamic> get(String url) async {
-    final response =
-        await http.get(Uri.parse(url), headers: _headers);
+  static Future<dynamic> get(String url, {bool auth = true}) async {
+    final response = await http.get(Uri.parse(url), headers: _headers(auth: auth));
     return _handleResponse(response);
   }
 
-  // ─── POST ─────────────────────────────────────────────────────────────────
-  static Future<dynamic> post(String url, Map<String, dynamic> body) async {
+  static Future<dynamic> post(String url, Map<String, dynamic> body,
+      {bool auth = true}) async {
     final response = await http.post(
       Uri.parse(url),
-      headers: _headers,
+      headers: _headers(auth: auth),
       body: jsonEncode(body),
     );
     return _handleResponse(response);
   }
 
-  // ─── PUT ──────────────────────────────────────────────────────────────────
-  static Future<dynamic> put(String url, Map<String, dynamic> body) async {
-    final response = await http.put(
-      Uri.parse(url),
-      headers: _headers,
-      body: jsonEncode(body),
-    );
-    return _handleResponse(response);
-  }
-
-  // ─── DELETE ───────────────────────────────────────────────────────────────
-  static Future<dynamic> delete(String url) async {
-    final response =
-        await http.delete(Uri.parse(url), headers: _headers);
-    return _handleResponse(response);
-  }
-
-  // ─── PATCH ────────────────────────────────────────────────────────────────
-  static Future<dynamic> patch(String url, Map<String, dynamic> body) async {
+  static Future<dynamic> patch(String url, Map<String, dynamic> body,
+      {bool auth = true}) async {
     final response = await http.patch(
       Uri.parse(url),
-      headers: _headers,
+      headers: _headers(auth: auth),
       body: jsonEncode(body),
     );
     return _handleResponse(response);
   }
 
-  // ─── Response handler ─────────────────────────────────────────────────────
-  static dynamic _handleResponse(http.Response response) {
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      if (response.body.isEmpty) return null;
-      return jsonDecode(response.body);
-    } else {
-      final body = response.body.isNotEmpty
-          ? jsonDecode(response.body)
-          : {'message': 'Unknown error'};
-      throw ApiException(
-        statusCode: response.statusCode,
-        message: body['message'] ?? 'Request failed',
-      );
-    }
+  static Future<dynamic> delete(String url, {bool auth = true}) async {
+    final response = await http.delete(Uri.parse(url), headers: _headers(auth: auth));
+    return _handleResponse(response);
   }
 
-  /// Convenience: build full endpoint from [ApiEndpoints] constants.
-  static String endpoint(String path) => path;
+  static dynamic _handleResponse(http.Response response) {
+    dynamic body;
+    if (response.body.isNotEmpty) {
+      try {
+        body = jsonDecode(response.body);
+      } catch (_) {
+        body = {'message': response.body};
+      }
+    }
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (body is Map<String, dynamic> && body.containsKey('data')) {
+        return body['data'];
+      }
+      return body;
+    }
+
+    final message = (body is Map && body['message'] is String)
+        ? body['message'] as String
+        : 'Request failed';
+    throw ApiException(statusCode: response.statusCode, message: message);
+  }
 }
 
-/// Thrown when the server returns a non-2xx status.
 class ApiException implements Exception {
   final int statusCode;
   final String message;

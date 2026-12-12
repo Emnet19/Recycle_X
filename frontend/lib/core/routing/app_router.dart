@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../../features/auth/presentation/pages/splash_screen.dart';
 import '../../features/auth/presentation/pages/onboarding_page.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
@@ -17,7 +17,7 @@ import '../../features/profile/presentation/pages/profile_page.dart';
 import '../../core/constants/app_strings.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-/// Named route constants — use these instead of raw strings in [Navigator] calls.
+/// Named route constants â€” use these instead of raw strings in [Navigator] calls.
 class Routes {
   Routes._();
 
@@ -51,13 +51,13 @@ class Routes {
 /// Central router.
 ///
 /// Route resolution:
-///   /  (splash) → onboarding → login / register
+///   /  (splash) â†’ onboarding â†’ login / register
 ///   After login:
-///     customer             → /customer/home
-///     kebele_collector     → /kebele-collector/home
-///     community_collector  → /community-collector/home
-///     company              → /company/home
-///     admin                → /admin/dashboard (future)
+///     customer             â†’ /customer/home
+///     kebele_collector     â†’ /kebele-collector/home
+///     community_collector  â†’ /community-collector/home
+///     company              â†’ /company/home
+///     admin                â†’ /admin/dashboard (future)
 class AppRouter {
   AppRouter._();
 
@@ -147,7 +147,7 @@ class AppRouter {
   }
 }
 
-// ─── Placeholder page ─────────────────────────────────────────────────────────
+// â”€â”€â”€ Placeholder page â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 class _PlaceholderPage extends StatelessWidget {
   final String title;
   const _PlaceholderPage({required this.title});
@@ -167,7 +167,7 @@ class _PlaceholderPage extends StatelessWidget {
   }
 }
 
-// ─── 404 page ─────────────────────────────────────────────────────────────────
+// â”€â”€â”€ 404 page â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 class _NotFoundPage extends StatelessWidget {
   final String routeName;
   const _NotFoundPage({required this.routeName});
@@ -177,10 +177,11 @@ class _NotFoundPage extends StatelessWidget {
     return Scaffold(
       body: Center(
         child: Text(
-          '404 — Route "$routeName" not found.',
+          '404 â€” Route "$routeName" not found.',
           textAlign: TextAlign.center,
         ),
       ),
     );
   }
 }
+

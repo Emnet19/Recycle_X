@@ -1,13 +1,10 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
 import '../../../core/constants/app_strings.dart';
+import '../../../core/network/api_client.dart';
 
-/// Drives auth state for the entire application.
-/// Listens to [AuthService.authStateChanges] and exposes [currentUser] and [appUser].
-///
-/// The [appUser.role] field is used by [AppRouter] to decide which
-/// dashboard to navigate to after a successful login.
+/// Auth state backed by Day 1 backend.
 class AuthProvider extends ChangeNotifier {
   UserModel? _appUser;
   bool _loading = false;
@@ -16,126 +13,89 @@ class AuthProvider extends ChangeNotifier {
   UserModel? get appUser => _appUser;
   bool get loading => _loading;
   String? get error => _error;
-  bool get isAuthenticated => _appUser != null;
+  bool get isAuthenticated => _appUser != null && ApiClient.accessToken != null;
   String get userRole => _appUser?.role ?? AppStrings.roleCustomer;
 
-  AuthProvider() {
-    // Seed with current user if already logged in
-    _appUser = AuthService.currentUser;
-    // Listen for auth state changes
-    AuthService.authStateChanges.listen(_onAuthStateChanged);
-  }
-
-  void _onAuthStateChanged(UserModel? user) {
-    _appUser = user;
-    notifyListeners();
-  }
-
-  // ─── Direct Demo Login ─────────────────────────────────────────────────────
-  Future<bool> loginAsDemo(String role) async {
-    _setLoading(true);
-    try {
-      final user = await AuthService.loginAsDemo(role);
-      _appUser = user;
-      _error = null;
-      notifyListeners();
-      return true;
-    } catch (e) {
-      _error = e.toString().replaceAll('Exception: ', '');
-      return false;
-    } finally {
-      _setLoading(false);
-    }
-  }
-
-  // ─── Google ────────────────────────────────────────────────────────────────
-  Future<bool> signInWithGoogle() async {
-    _setLoading(true);
-    try {
-      final user = await AuthService.signInWithGoogle();
-      _appUser = user;
-      _error = null;
-      notifyListeners();
-      return true;
-    } catch (e) {
-      _error = e.toString().replaceAll('Exception: ', '');
-      return false;
-    } finally {
-      _setLoading(false);
-    }
-  }
-
-  // ─── Email / Password login ────────────────────────────────────────────────
   Future<bool> signInWithEmail({
     required String email,
     required String password,
   }) async {
     _setLoading(true);
     try {
-      final user = await AuthService.signInWithEmail(email: email, password: password);
-      _appUser = user;
+      _appUser = await AuthService.login(email: email, password: password);
       _error = null;
       notifyListeners();
       return true;
     } catch (e) {
-      _error = e.toString().replaceAll('Exception: ', '');
+      _error = e.toString().replaceAll('Exception: ', '').replaceAll('ApiException', '').trim();
+      if (_error != null && _error!.contains(':')) {
+        _error = _error!.split(':').last.trim();
+      }
       return false;
     } finally {
       _setLoading(false);
     }
   }
 
-  // ─── Registration ──────────────────────────────────────────────────────────
-  Future<bool> registerWithEmail({
+  Future<({bool success, bool requiresApproval})> registerWithEmail({
     required String email,
     required String password,
     String role = AppStrings.roleCustomer,
     String? displayName,
     String? phoneNumber,
-    String? collectorType,
-    String? zoneOrOrganization,
+    String? zoneOrSubcity,
+    String? companyName,
+    String? registrationNumber,
   }) async {
     _setLoading(true);
     try {
-      final user = await AuthService.registerWithEmail(
+      final result = await AuthService.register(
         email: email,
         password: password,
         role: role,
-        displayName: displayName,
-        phoneNumber: phoneNumber,
-        collectorType: collectorType,
-        zoneOrOrganization: zoneOrOrganization,
+        fullName: (displayName == null || displayName.trim().isEmpty)
+            ? email.split('@').first
+            : displayName.trim(),
+        phoneNumber: (phoneNumber == null || phoneNumber.trim().isEmpty)
+            ? '+251900000000'
+            : phoneNumber.trim(),
+        zoneOrSubcity: zoneOrSubcity,
+        companyName: companyName,
+        registrationNumber: registrationNumber,
       );
-      _appUser = user;
+      if (result.requiresApproval) {
+        _appUser = null;
+        _error = null;
+        notifyListeners();
+        return (success: true, requiresApproval: true);
+      }
+      _appUser = result.user;
       _error = null;
       notifyListeners();
-      return true;
+      return (success: true, requiresApproval: false);
     } catch (e) {
-      _error = e.toString().replaceAll('Exception: ', '');
-      return false;
+      _error = e.toString().replaceAll('Exception: ', '').replaceAll('ApiException', '').trim();
+      if (_error != null && _error!.contains(':')) {
+        _error = _error!.split(':').last.trim();
+      }
+      return (success: false, requiresApproval: false);
     } finally {
       _setLoading(false);
     }
   }
 
-  // ─── Password reset ────────────────────────────────────────────────────────
-  Future<void> sendPasswordResetEmail(String email) async {
-    _setLoading(true);
+  Future<void> refreshProfile() async {
+    if (!isAuthenticated) return;
     try {
-      await AuthService.sendPasswordResetEmail(email);
-      _error = null;
-    } catch (e) {
-      _error = e.toString().replaceAll('Exception: ', '');
-    } finally {
-      _setLoading(false);
-    }
+      _appUser = await AuthService.fetchProfile();
+      notifyListeners();
+    } catch (_) {}
   }
 
-  // ─── Sign out ──────────────────────────────────────────────────────────────
   Future<void> signOut() async {
     _setLoading(true);
     try {
-      await AuthService.signOut();
+      await AuthService.logout();
       _appUser = null;
       _error = null;
     } catch (e) {
@@ -145,7 +105,6 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  // ─── Helpers ───────────────────────────────────────────────────────────────
   void _setLoading(bool value) {
     _loading = value;
     notifyListeners();

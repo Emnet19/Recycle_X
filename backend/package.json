@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "start": "node dist/server.js",
     "seed:admin": "tsx src/scripts/seed-admin.ts",
-    "test": "vitest run tests/day1.unit.test.ts",
+    "test": "vitest run tests/day1.unit.test.ts tests/day2.unit.test.ts",
     "test:integration": "vitest run tests/day1.test.ts",
     "test:watch": "vitest"
   },

@@ -7,6 +7,7 @@ import { auditService } from '../audit/audit.service';
 import { AuditAction } from '../audit/audit-log.model';
 import { UserRole } from '../../constants/roles.constant';
 import { Permission } from '../../constants/permissions.constant';
+import { ROLE_PERMISSIONS } from '../../constants/rbac.constant';
 import { AppError } from '../../shared/errors/app-error';
 import { HttpStatus } from '../../constants/http-status.constant';
 import { ErrorCode } from '../../constants/error-codes.constant';
@@ -19,62 +20,27 @@ const DEFAULT_ROLE_DEFINITIONS: Array<{
   {
     name: UserRole.CUSTOMER,
     description: 'Residential or commercial waste generator.',
-    permissions: [
-      Permission.AUTH_LOGIN,
-      Permission.AUTH_REGISTER,
-      Permission.PROFILE_READ_OWN,
-      Permission.PROFILE_UPDATE_OWN,
-      Permission.PICKUP_CREATE,
-      Permission.PICKUP_READ_OWN,
-      Permission.WALLET_READ_OWN,
-      Permission.WALLET_TRANSACT,
-    ],
+    permissions: [...ROLE_PERMISSIONS[UserRole.CUSTOMER]],
   },
   {
     name: UserRole.KEBELE_COLLECTOR,
     description: 'Municipal Kebele sanitation worker assigned to a zone.',
-    permissions: [
-      Permission.AUTH_LOGIN,
-      Permission.AUTH_REGISTER,
-      Permission.PROFILE_READ_OWN,
-      Permission.PROFILE_UPDATE_OWN,
-      Permission.PICKUP_READ_ASSIGNED,
-      Permission.PICKUP_STATUS_UPDATE,
-      Permission.PICKUP_COMPLETE,
-      Permission.WALLET_READ_OWN,
-    ],
+    permissions: [...ROLE_PERMISSIONS[UserRole.KEBELE_COLLECTOR]],
   },
   {
     name: UserRole.COMMUNITY_COLLECTOR,
     description: 'Community-based drop-off center or youth cooperative collector.',
-    permissions: [
-      Permission.AUTH_LOGIN,
-      Permission.AUTH_REGISTER,
-      Permission.PROFILE_READ_OWN,
-      Permission.PROFILE_UPDATE_OWN,
-      Permission.PICKUP_READ_ASSIGNED,
-      Permission.PICKUP_STATUS_UPDATE,
-      Permission.PICKUP_COMPLETE,
-      Permission.WALLET_READ_OWN,
-    ],
+    permissions: [...ROLE_PERMISSIONS[UserRole.COMMUNITY_COLLECTOR]],
   },
   {
     name: UserRole.COMPANY,
     description: 'Licensed recycling plant or industrial bulk buyer.',
-    permissions: [
-      Permission.AUTH_LOGIN,
-      Permission.AUTH_REGISTER,
-      Permission.PROFILE_READ_OWN,
-      Permission.PROFILE_UPDATE_OWN,
-      Permission.COMPANY_PROFILE_MANAGE,
-      Permission.COMPANY_MATERIALS_MANAGE,
-      Permission.COMPANY_BATCHES_MANAGE,
-    ],
+    permissions: [...ROLE_PERMISSIONS[UserRole.COMPANY]],
   },
   {
     name: UserRole.ADMIN,
     description: 'System administrator overseeing approvals, RBAC, and audit logs.',
-    permissions: Object.values(Permission),
+    permissions: [...ROLE_PERMISSIONS[UserRole.ADMIN]],
   },
 ];
 

@@ -1,23 +1,113 @@
 import { Router } from 'express';
 import { collectionController } from './collection.controller';
 import { authenticate } from '../../middleware/authenticate.middleware';
-import { authorizeRoles } from '../../middleware/authorize.middleware';
+import { authorizePermissions } from '../../middleware/authorize.middleware';
 import { validate } from '../../middleware/validate.middleware';
-import { createPickupSchema, updatePickupStatusSchema } from './collection.validation';
-import { UserRole } from '../../constants/roles.constant';
+import { sensitiveRateLimiter } from '../../middleware/rate-limit.middleware';
+import { Permission } from '../../constants/permissions.constant';
+import {
+  adminUpdateStatusSchema,
+  assignCollectorSchema,
+  cancelPickupSchema,
+  collectorUpdateStatusSchema,
+  createPickupSchema,
+  listPickupsQuerySchema,
+  pickupIdParamsSchema,
+} from './collection.validation';
 
 const router = Router();
 
 router.use(authenticate);
 
-// Customer routes
-router.post('/', authorizeRoles(UserRole.CUSTOMER), validate({ body: createPickupSchema }), collectionController.createPickup);
-router.get('/my', authorizeRoles(UserRole.CUSTOMER), collectionController.listOwnPickups);
+// ── Customer pickup lifecycle ────────────────────────────────────────────────
+router.post(
+  '/',
+  authorizePermissions(Permission.PICKUP_CREATE),
+  sensitiveRateLimiter,
+  validate({ body: createPickupSchema }),
+  collectionController.createPickup
+);
 
-// Collector routes
-router.get('/pending', authorizeRoles(UserRole.KEBELE_COLLECTOR, UserRole.COMMUNITY_COLLECTOR, UserRole.ADMIN), collectionController.listPending);
-router.get('/assigned', authorizeRoles(UserRole.KEBELE_COLLECTOR, UserRole.COMMUNITY_COLLECTOR), collectionController.listAssigned);
-router.patch('/:id/accept', authorizeRoles(UserRole.KEBELE_COLLECTOR, UserRole.COMMUNITY_COLLECTOR), collectionController.acceptPickup);
-router.patch('/:id/status', authorizeRoles(UserRole.KEBELE_COLLECTOR, UserRole.COMMUNITY_COLLECTOR, UserRole.ADMIN), validate({ body: updatePickupStatusSchema }), collectionController.updateStatus);
+router.get(
+  '/my',
+  authorizePermissions(Permission.PICKUP_READ_OWN),
+  validate({ query: listPickupsQuerySchema }),
+  collectionController.listOwnPickups
+);
+
+router.get(
+  '/my/:id',
+  authorizePermissions(Permission.PICKUP_READ_OWN),
+  validate({ params: pickupIdParamsSchema }),
+  collectionController.getOwnPickup
+);
+
+router.patch(
+  '/my/:id/cancel',
+  authorizePermissions(Permission.PICKUP_CANCEL_OWN),
+  validate({ params: pickupIdParamsSchema, body: cancelPickupSchema }),
+  collectionController.cancelOwnPickup
+);
+
+// ── Collector operations (own assignments / authorized service area) ─────────
+router.get(
+  '/assigned',
+  authorizePermissions(Permission.PICKUP_READ_ASSIGNED),
+  validate({ query: listPickupsQuerySchema }),
+  collectionController.listAssignedPickups
+);
+
+router.get(
+  '/available',
+  authorizePermissions(Permission.PICKUP_READ_ASSIGNED),
+  validate({ query: listPickupsQuerySchema }),
+  collectionController.listAvailablePickups
+);
+
+router.get(
+  '/assigned/:id',
+  authorizePermissions(Permission.PICKUP_READ_ASSIGNED),
+  validate({ params: pickupIdParamsSchema }),
+  collectionController.getAssignedPickup
+);
+
+router.patch(
+  '/assigned/:id/status',
+  authorizePermissions(Permission.PICKUP_STATUS_UPDATE),
+  validate({ params: pickupIdParamsSchema, body: collectorUpdateStatusSchema }),
+  collectionController.updateAssignedStatus
+);
+
+// ── Admin pickup management ──────────────────────────────────────────────────
+router.get(
+  '/',
+  authorizePermissions(Permission.PICKUP_READ_ANY),
+  validate({ query: listPickupsQuerySchema }),
+  collectionController.adminListPickups
+);
+
+router.get(
+  '/:id',
+  authorizePermissions(Permission.PICKUP_READ_ANY),
+  validate({ params: pickupIdParamsSchema }),
+  collectionController.adminGetPickup
+);
+
+router.patch(
+  '/:id/assign',
+  authorizePermissions(Permission.PICKUP_ASSIGN),
+  sensitiveRateLimiter,
+  validate({ params: pickupIdParamsSchema, body: assignCollectorSchema }),
+  collectionController.assignCollector
+);
+
+// Admin status management requires an admin-only permission in addition to the
+// shared status-update permission so collectors cannot reach this route.
+router.patch(
+  '/:id/status',
+  authorizePermissions(Permission.PICKUP_STATUS_UPDATE, Permission.PICKUP_READ_ANY),
+  validate({ params: pickupIdParamsSchema, body: adminUpdateStatusSchema }),
+  collectionController.adminUpdateStatus
+);
 
 export const collectionRoutes = router;

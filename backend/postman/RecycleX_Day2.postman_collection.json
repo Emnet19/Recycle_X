@@ -1,0 +1,738 @@
+{
+  "info": {
+    "name": "RecycleX Backend — Day 2 Pickups, Collectors, Users & Company Operations",
+    "description": "Postman collection for RecycleX Day 2: customer pickup lifecycle, collector assigned/available work, admin pickup management (assignment + status), admin user management, and company profile/records. \n\nPrerequisites:\n1. Backend running at http://localhost:5000/api/v1 (see Day 1 collection).\n2. Active accounts for each role: customer, kebele_collector (or community_collector), company, admin.\n3. Replace the demo credentials in the '00. Setup — Login & Tokens' folder with real accounts.\n4. Set collection variables collectorId / companyId / targetUserId to real Mongo ObjectIds before running admin requests.\n\nRun the folders in order: 00 → 01 → 02 → 03 → 04 → 05 → 06 → 07. Login and pickup-creation requests auto-save tokens and the pickupId.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api/v1" },
+    { "key": "customerToken", "value": "" },
+    { "key": "collectorToken", "value": "" },
+    { "key": "companyToken", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "refreshToken", "value": "" },
+    { "key": "pickupId", "value": "" },
+    { "key": "emergencyPickupId", "value": "" },
+    { "key": "collectorId", "value": "" },
+    { "key": "companyId", "value": "" },
+    { "key": "targetUserId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "00. Setup — Login & Tokens",
+      "item": [
+        {
+          "name": "Login Customer",
+          "request": {
+            "method": "POST",
+            "description": "Authenticates a customer and stores customerToken + refreshToken in collection variables.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"customer@example.com\",\n  \"password\": \"RecycleX@2026!Strong\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.tokens) {",
+                  "  pm.collectionVariables.set('customerToken', body.data.tokens.accessToken);",
+                  "  pm.collectionVariables.set('refreshToken', body.data.tokens.refreshToken);",
+                  "}",
+                  "pm.test('Customer login succeeded', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login Collector",
+          "request": {
+            "method": "POST",
+            "description": "Authenticates an approved collector and stores collectorToken. Set collectorId to this account's id.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"collector@example.com\",\n  \"password\": \"RecycleX@2026!Strong\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.tokens) {",
+                  "  pm.collectionVariables.set('collectorToken', body.data.tokens.accessToken);",
+                  "}",
+                  "if (body.data && body.data.user && body.data.user.id) {",
+                  "  pm.collectionVariables.set('collectorId', body.data.user.id);",
+                  "}",
+                  "pm.test('Collector login succeeded', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login Company",
+          "request": {
+            "method": "POST",
+            "description": "Authenticates an approved company and stores companyToken. Set companyId to this account's id.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"company@example.com\",\n  \"password\": \"RecycleX@2026!Strong\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.tokens) {",
+                  "  pm.collectionVariables.set('companyToken', body.data.tokens.accessToken);",
+                  "}",
+                  "if (body.data && body.data.user && body.data.user.id) {",
+                  "  pm.collectionVariables.set('companyId', body.data.user.id);",
+                  "}",
+                  "pm.test('Company login succeeded', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login Admin",
+          "request": {
+            "method": "POST",
+            "description": "Authenticates an administrator and stores adminToken.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"RecycleX@2026!Strong\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.tokens) {",
+                  "  pm.collectionVariables.set('adminToken', body.data.tokens.accessToken);",
+                  "}",
+                  "pm.test('Admin login succeeded', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01. Profile (All Roles)",
+      "item": [
+        {
+          "name": "Get Own Profile",
+          "request": {
+            "method": "GET",
+            "description": "Returns the authenticated user's sanitized profile (no passwordHash/tokenVersion/lockout fields).",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/users/profile"
+          }
+        },
+        {
+          "name": "Update Own Profile",
+          "request": {
+            "method": "PATCH",
+            "description": "Allow-list only: fullName, phoneNumber, zoneOrSubcity. role/status are rejected by strict validation.",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/users/profile",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Abebe Kebede Updated\",\n  \"zoneOrSubcity\": \"Bole\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Customer — Pickup Lifecycle",
+      "item": [
+        {
+          "name": "Create Scheduled Pickup",
+          "request": {
+            "method": "POST",
+            "description": "Creates a PENDING pickup request owned by the authenticated customer. Server controls status/collector/company fields. Rate limited.",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/collections",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"SCHEDULED\",\n  \"categories\": [\"plastic\", \"paper\"],\n  \"estimatedWeightKg\": 8.5,\n  \"scheduledDate\": \"2026-12-20T09:30:00.000Z\",\n  \"address\": {\n    \"street\": \"Bole Road 12\",\n    \"subcity\": \"Bole\",\n    \"kebele\": \"Woreda 03\",\n    \"coordinates\": { \"lat\": 8.995, \"lng\": 38.787 }\n  },\n  \"notes\": \"Please call before arriving.\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data._id) {",
+                  "  pm.collectionVariables.set('pickupId', body.data._id);",
+                  "}",
+                  "pm.test('Pickup created as PENDING', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(body.data.status).to.eql('PENDING');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Emergency Pickup",
+          "request": {
+            "method": "POST",
+            "description": "Emergency pickup variant. Saves emergencyPickupId.",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/collections",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"EMERGENCY\",\n  \"categories\": [\"electronic\"],\n  \"scheduledDate\": \"2026-12-12T15:00:00.000Z\",\n  \"address\": { \"street\": \"Kirkos Subcity Road\", \"subcity\": \"Kirkos\" },\n  \"notes\": \"Hazardous e-waste pickup.\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data._id) {",
+                  "  pm.collectionVariables.set('emergencyPickupId', body.data._id);",
+                  "}",
+                  "pm.test('Emergency pickup created', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List My Pickups",
+          "request": {
+            "method": "GET",
+            "description": "Paginated list of the authenticated customer's pickups. meta contains page/limit/total/totalPages.",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/collections/my?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Filter My Pickups by Status",
+          "request": {
+            "method": "GET",
+            "description": "Own-pickup listing supports status filtering.",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/collections/my?status=PENDING&page=1&limit=20"
+          }
+        },
+        {
+          "name": "Get My Pickup",
+          "request": {
+            "method": "GET",
+            "description": "Returns one owned pickup; foreign pickups return 404 to avoid enumeration.",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/collections/my/{{pickupId}}"
+          }
+        },
+        {
+          "name": "Cancel My Pickup",
+          "request": {
+            "method": "PATCH",
+            "description": "Customer may cancel only while PENDING, ASSIGNED, or ACCEPTED.",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/collections/my/{{pickupId}}/cancel",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"No longer needed.\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Collector — Assigned Work",
+      "item": [
+        {
+          "name": "List Assigned Pickups",
+          "request": {
+            "method": "GET",
+            "description": "Pickups currently assigned to the authenticated collector.",
+            "header": [{ "key": "Authorization", "value": "Bearer {{collectorToken}}" }],
+            "url": "{{baseUrl}}/collections/assigned?page=1&limit=20"
+          }
+        },
+        {
+          "name": "List Available Pickups",
+          "request": {
+            "method": "GET",
+            "description": "PENDING pickups in the collector's authorized service area (User.zoneOrSubcity, case-insensitive). Empty if no zone.",
+            "header": [{ "key": "Authorization", "value": "Bearer {{collectorToken}}" }],
+            "url": "{{baseUrl}}/collections/available"
+          }
+        },
+        {
+          "name": "Get Assigned Pickup",
+          "request": {
+            "method": "GET",
+            "description": "Returns one pickup only if assigned to this collector; otherwise 404.",
+            "header": [{ "key": "Authorization", "value": "Bearer {{collectorToken}}" }],
+            "url": "{{baseUrl}}/collections/assigned/{{pickupId}}"
+          }
+        },
+        {
+          "name": "Accept Assignment",
+          "request": {
+            "method": "PATCH",
+            "description": "ASSIGNED → ACCEPTED. Collector must own the assignment.",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{collectorToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/collections/assigned/{{pickupId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACCEPTED\",\n  \"note\": \"On my way.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Start Pickup",
+          "request": {
+            "method": "PATCH",
+            "description": "ACCEPTED → IN_PROGRESS.",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{collectorToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/collections/assigned/{{pickupId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"IN_PROGRESS\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Complete Pickup",
+          "request": {
+            "method": "PATCH",
+            "description": "IN_PROGRESS → COMPLETED. actualWeightKg is optional and recorded on completion.",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{collectorToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/collections/assigned/{{pickupId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"COMPLETED\",\n  \"actualWeightKg\": 12.5,\n  \"note\": \"Collected and weighed at depot.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Reject Assignment",
+          "request": {
+            "method": "PATCH",
+            "description": "ASSIGNED → REJECTED. Clears assignedCollectorId so an admin can reassign.",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{collectorToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/collections/assigned/{{pickupId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"REJECTED\",\n  \"note\": \"Vehicle unavailable.\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Admin — Pickup Management",
+      "item": [
+        {
+          "name": "List All Pickups",
+          "request": {
+            "method": "GET",
+            "description": "Admin-only paginated pickup listing.",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/collections?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Filter Pickups by Status",
+          "request": {
+            "method": "GET",
+            "description": "Admin filters: status, category, subcity, customerId, collectorId (plus pagination).",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/collections?status=PENDING&page=1&limit=20"
+          }
+        },
+        {
+          "name": "Filter Pickups by Subcity",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/collections?subcity=Bole"
+          }
+        },
+        {
+          "name": "Filter Pickups by Collector",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/collections?collectorId={{collectorId}}"
+          }
+        },
+        {
+          "name": "Get Pickup Detail",
+          "request": {
+            "method": "GET",
+            "description": "Populates customer, assigned collector, and company summaries.",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/collections/{{pickupId}}"
+          }
+        },
+        {
+          "name": "Assign Collector",
+          "request": {
+            "method": "PATCH",
+            "description": "Assigns an ACTIVE collector (kebele_collector/community_collector). Allowed from PENDING, ASSIGNED, or REJECTED. Sets status to ASSIGNED. Rate limited.",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/collections/{{pickupId}}/assign",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"collectorId\": \"{{collectorId}}\",\n  \"note\": \"Assign to Bole zone collector.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Assign Collector + Link Company",
+          "request": {
+            "method": "PATCH",
+            "description": "Optional companyId links the recovered material to an ACTIVE company account for later company reporting.",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/collections/{{pickupId}}/assign",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"collectorId\": \"{{collectorId}}\",\n  \"companyId\": \"{{companyId}}\",\n  \"note\": \"Route material to partner company.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Admin Update Status (Cancel / Reject / Complete)",
+          "request": {
+            "method": "PATCH",
+            "description": "Admin controlled transitions. ASSIGNED is rejected here; use the assign endpoint. ACCEPTED/IN_PROGRESS/COMPLETED require an assigned collector.",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/collections/{{pickupId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CANCELLED\",\n  \"note\": \"Cancelled after customer phone confirmation.\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. Admin — User Management",
+      "item": [
+        {
+          "name": "List Users",
+          "request": {
+            "method": "GET",
+            "description": "Paginated, sanitized user list.",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/users?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Filter Users by Role / Status / Search",
+          "request": {
+            "method": "GET",
+            "description": "search matches email/fullName/phoneNumber. role values: customer, kebele_collector, community_collector, company, admin. status values: PENDING_APPROVAL, ACTIVE, SUSPENDED, REJECTED, DEACTIVATED.",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/users?role=company&status=PENDING_APPROVAL&search=Recycling"
+          }
+        },
+        {
+          "name": "List Pending Approvals",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/users/pending?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Get User Detail",
+          "request": {
+            "method": "GET",
+            "description": "Admin detail view including approvalInfo; never returns passwordHash/tokenVersion.",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/users/{{targetUserId}}"
+          }
+        },
+        {
+          "name": "Approve Account",
+          "request": {
+            "method": "PATCH",
+            "description": "PENDING_APPROVAL → ACTIVE. Admin cannot approve their own account (403).",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/users/{{targetUserId}}/approve",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decisionNotes\": \"Verified municipal badge.\",\n  \"zoneOrSubcity\": \"Bole\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Reject Account",
+          "request": {
+            "method": "PATCH",
+            "description": "PENDING_APPROVAL → REJECTED. Revokes active sessions. reason is required (5–500 chars).",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/users/{{targetUserId}}/reject",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Incomplete municipal verification documents.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Suspend Account",
+          "request": {
+            "method": "PATCH",
+            "description": "Updates account status and revokes sessions when not ACTIVE. Admins cannot change their own status.",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/users/{{targetUserId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SUSPENDED\",\n  \"reason\": \"Repeated policy violations.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Reactivate Account",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/users/{{targetUserId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"reason\": \"Appeal approved by admin board.\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "06. Company — Profile & Records",
+      "item": [
+        {
+          "name": "Get Company Profile",
+          "request": {
+            "method": "GET",
+            "description": "Company role only. Returns the sanitized own-company profile.",
+            "header": [{ "key": "Authorization", "value": "Bearer {{companyToken}}" }],
+            "url": "{{baseUrl}}/company/profile"
+          }
+        },
+        {
+          "name": "Update Company Profile",
+          "request": {
+            "method": "PATCH",
+            "description": "Allow-list: fullName, companyName, registrationNumber, phoneNumber, zoneOrSubcity. role/status rejected.",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{companyToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/company/profile",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyName\": \"Green Recycling PLC\",\n  \"registrationNumber\": \"REG-2026-0091\",\n  \"phoneNumber\": \"+251 911 445 566\",\n  \"zoneOrSubcity\": \"Bole\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List Company Collections",
+          "request": {
+            "method": "GET",
+            "description": "Only collection records where companyId === own id. Optional status filter.",
+            "header": [{ "key": "Authorization", "value": "Bearer {{companyToken}}" }],
+            "url": "{{baseUrl}}/company/collections?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Get Company Collection",
+          "request": {
+            "method": "GET",
+            "description": "Returns one record only if linked to this company; otherwise 404. Requires the pickup to be assigned with this companyId.",
+            "header": [{ "key": "Authorization", "value": "Bearer {{companyToken}}" }],
+            "url": "{{baseUrl}}/company/collections/{{pickupId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "07. Security Regression (Expect 403 / 400)",
+      "item": [
+        {
+          "name": "Collector cannot use admin status route",
+          "request": {
+            "method": "PATCH",
+            "description": "Collectors hold PICKUP_STATUS_UPDATE but lack PICKUP_READ_ANY, so this must return 403.",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{collectorToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/collections/{{pickupId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"IN_PROGRESS\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Collector blocked from admin route', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer cannot assign a collector",
+          "request": {
+            "method": "PATCH",
+            "description": "Customers lack PICKUP_ASSIGN. Must return 403.",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/collections/{{pickupId}}/assign",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"collectorId\": \"{{collectorId}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Customer blocked from assignment', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin cannot set ASSIGNED via status route",
+          "request": {
+            "method": "PATCH",
+            "description": "Assignment must go through the assign endpoint. Must return 400.",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/collections/{{pickupId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ASSIGNED\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ASSIGNED rejected on status route', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Company cannot list all pickups",
+          "request": {
+            "method": "GET",
+            "description": "Company lacks PICKUP_READ_ANY. Must return 403.",
+            "header": [{ "key": "Authorization", "value": "Bearer {{companyToken}}" }],
+            "url": "{{baseUrl}}/collections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Company blocked from admin pickup list', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

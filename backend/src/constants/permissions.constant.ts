@@ -8,14 +8,18 @@ export enum Permission {
 
   // User Management (Admin)
   USERS_READ_ALL = 'users:read:all',
+  USERS_READ_DETAIL = 'users:read:detail',
   USERS_MANAGE = 'users:manage',
   USERS_STATUS_UPDATE = 'users:status:update',
 
   // Collections / Pickups
   PICKUP_CREATE = 'pickup:create',
   PICKUP_READ_OWN = 'pickup:read:own',
+  PICKUP_CANCEL_OWN = 'pickup:cancel:own',
   PICKUP_READ_ASSIGNED = 'pickup:read:assigned',
+  PICKUP_READ_ANY = 'pickup:read:any',
   PICKUP_ASSIGN = 'pickup:assign',
+  PICKUP_REASSIGN = 'pickup:reassign',
   PICKUP_STATUS_UPDATE = 'pickup:status:update',
   PICKUP_COMPLETE = 'pickup:complete',
   PICKUP_HISTORY_VIEW = 'pickup:history:view',
@@ -28,6 +32,7 @@ export enum Permission {
 
   // Company Recycling Operations
   COMPANY_PROFILE_MANAGE = 'company:profile:manage',
+  COMPANY_COLLECTIONS_VIEW = 'company:collections:view',
   COMPANY_MATERIALS_MANAGE = 'company:materials:manage',
   COMPANY_BATCHES_MANAGE = 'company:batches:manage',
 
