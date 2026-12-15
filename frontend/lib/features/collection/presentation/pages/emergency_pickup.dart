@@ -1,4 +1,5 @@
 ﻿import 'package:flutter/material.dart';
+import '../../../../core/constants/app_colors.dart';
 
 class EmergencyPickupPage extends StatelessWidget {
   const EmergencyPickupPage({super.key});
@@ -6,22 +7,21 @@ class EmergencyPickupPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(backgroundColor: Colors.white, elevation: 0, iconTheme: const IconThemeData(color: Color(0xFF1E293B)), title: const Text('Emergency Pickup', style: TextStyle(color: Color(0xFF1E293B), fontWeight: FontWeight.w800))),
+      backgroundColor: AppColors.background,
+      appBar: AppBar(backgroundColor: AppColors.surface, elevation: 0, iconTheme: const IconThemeData(color: AppColors.greenText), title: const Text('Emergency Pickup', style: TextStyle(color: AppColors.greenText, fontWeight: FontWeight.w800))),
       body: Padding(
         padding: const EdgeInsets.all(20),
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(color: const Color(0xFFFFF7F7), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFFECACA))),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.border)),
           child: const Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Not connected to Day 1 backend', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1E293B))),
+            Text('Use Schedule Pickup', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
             SizedBox(height: 8),
-            Text('Emergency pickup API is not part of Day 1 backend routes. This screen is disabled until backend integration is added (no mock submissions).', style: TextStyle(color: Color(0xFF475569), height: 1.4)),
+            Text('Emergency pickup is supported by the Day 2 backend as a pickup type. Create it from the Schedule Pickup screen by selecting "Emergency".', style: TextStyle(color: AppColors.textSecondary, height: 1.4)),
           ]),
         ),
       ),
     );
   }
 }
-

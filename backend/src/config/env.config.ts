@@ -29,12 +29,56 @@ const envSchema = z
       .string()
       .default('http://localhost:3000,http://localhost:8080,http://127.0.0.1:3000'),
 
+    EMAIL_PROVIDER: z.enum(['console', 'smtp']).default('console'),
+    EMAIL_FROM: z.string().trim().email().default('no-reply@recyclex.local'),
+    SMTP_HOST: z.string().trim().optional(),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_USER: z.string().trim().optional(),
+    SMTP_PASSWORD: z.string().optional(),
+    PASSWORD_RESET_URL: z.string().url().default('http://localhost:3000/reset-password'),
+    PASSWORD_RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().min(5).max(60).default(30),
+
     AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   })
-  .refine((data) => data.JWT_ACCESS_SECRET !== data.JWT_REFRESH_SECRET, {
-    message: 'JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct.',
-    path: ['JWT_REFRESH_SECRET'],
+  .superRefine((data, ctx) => {
+    if (data.JWT_ACCESS_SECRET === data.JWT_REFRESH_SECRET) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct.',
+        path: ['JWT_REFRESH_SECRET'],
+      });
+    }
+
+    if (data.NODE_ENV === 'production') {
+      if (data.CORS_ORIGIN.split(',').some((origin) => origin.trim() === '*')) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Production CORS_ORIGIN must contain explicit frontend origins, not *.',
+          path: ['CORS_ORIGIN'],
+        });
+      }
+      if (data.EMAIL_PROVIDER !== 'smtp') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Production must use EMAIL_PROVIDER=smtp.',
+          path: ['EMAIL_PROVIDER'],
+        });
+      }
+      for (const [key, value] of [
+        ['SMTP_HOST', data.SMTP_HOST],
+        ['SMTP_USER', data.SMTP_USER],
+        ['SMTP_PASSWORD', data.SMTP_PASSWORD],
+      ] as const) {
+        if (!value) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `${key} is required when production SMTP email is enabled.`,
+            path: [key],
+          });
+        }
+      }
+    }
   });
 
 export type EnvConfig = z.infer<typeof envSchema>;

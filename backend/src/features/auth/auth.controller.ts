@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { authService } from './auth.service';
+import { passwordResetService } from './password-reset.service';
 import { ApiResponse } from '../../shared/utils/api-response';
 
 function extractRequestMeta(req: Request) {
@@ -10,6 +11,43 @@ function extractRequestMeta(req: Request) {
 }
 
 export class AuthController {
+  async requestPasswordReset(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await passwordResetService.requestReset(
+        req.body.email as string,
+        extractRequestMeta(req)
+      );
+      ApiResponse.success(res, result, result.message);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async validatePasswordResetToken(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await passwordResetService.validateToken(
+        req.body.token as string,
+        extractRequestMeta(req)
+      );
+      ApiResponse.success(res, result, 'Password-reset token is valid.');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async resetPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await passwordResetService.resetPassword(
+        req.body.token as string,
+        req.body.newPassword as string,
+        extractRequestMeta(req)
+      );
+      ApiResponse.success(res, result, result.message);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async register(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const result = await authService.register(req.body, extractRequestMeta(req));

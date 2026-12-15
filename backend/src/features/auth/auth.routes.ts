@@ -2,14 +2,40 @@ import { Router } from 'express';
 import { authController } from './auth.controller';
 import { validate } from '../../middleware/validate.middleware';
 import { authenticate } from '../../middleware/authenticate.middleware';
-import { authRateLimiter } from '../../middleware/rate-limit.middleware';
-import { registerSchema, loginSchema, refreshTokenSchema, logoutSchema } from './auth.validation';
+import { authRateLimiter, passwordResetRateLimiter } from '../../middleware/rate-limit.middleware';
+import {
+  registerSchema,
+  loginSchema,
+  refreshTokenSchema,
+  logoutSchema,
+  passwordResetRequestSchema,
+  passwordResetSchema,
+  passwordResetTokenSchema,
+} from './auth.validation';
 
 export function createAuthRouter(rateLimiter = authRateLimiter): Router {
   const router = Router();
 
   router.post('/register', rateLimiter, validate({ body: registerSchema }), authController.register);
   router.post('/login', rateLimiter, validate({ body: loginSchema }), authController.login);
+  router.post(
+    '/password-reset/request',
+    passwordResetRateLimiter,
+    validate({ body: passwordResetRequestSchema }),
+    authController.requestPasswordReset
+  );
+  router.post(
+    '/password-reset/validate',
+    passwordResetRateLimiter,
+    validate({ body: passwordResetTokenSchema }),
+    authController.validatePasswordResetToken
+  );
+  router.post(
+    '/password-reset/reset',
+    passwordResetRateLimiter,
+    validate({ body: passwordResetSchema }),
+    authController.resetPassword
+  );
   router.post(
     '/refresh-token',
     rateLimiter,

@@ -36,6 +36,12 @@ Secure Node.js / Express / TypeScript / MongoDB REST API for the **RecycleX** wa
 | `ARGON_MEMORY_COST` | No (default `65536`) | Argon2id memory in KiB |
 | `ARGON_PARALLELISM` | No (default `4`) | Argon2id threads |
 | `CORS_ORIGIN` | No | Comma-separated allowed origins |
+| `EMAIL_PROVIDER` | No (default `console`) | `console` for development terminal links, `smtp` for real delivery |
+| `EMAIL_FROM` | No | Sender address for SMTP reset emails |
+| `SMTP_HOST` / `SMTP_PORT` | Required for SMTP | SMTP server connection |
+| `SMTP_USER` / `SMTP_PASSWORD` | Required for SMTP | SMTP credentials |
+| `PASSWORD_RESET_URL` | No | Frontend reset route used in emailed links |
+| `PASSWORD_RESET_TOKEN_TTL_MINUTES` | No (default `30`) | Reset-token lifetime, 5–60 minutes |
 | `AUTH_RATE_LIMIT_WINDOW_MS` | No (default `900000`) | Rate-limit window in ms |
 | `AUTH_RATE_LIMIT_MAX` | No (default `20`) | Max auth attempts per window |
 
@@ -91,6 +97,9 @@ npm run seed:admin
 | `POST` | `/api/v1/auth/register` | Public (Rate-limited) | `customer`, `kebele_collector`, `community_collector`, `company` | Account registration |
 | `POST` | `/api/v1/auth/login` | Public (Rate-limited) | Active users | Login & issue tokens |
 | `POST` | `/api/v1/auth/refresh-token` | Public (Rate-limited) | Active users | Rotate refresh token pair |
+| `POST` | `/api/v1/auth/password-reset/request` | Public (Rate-limited) | — | Request generic password-reset instructions |
+| `POST` | `/api/v1/auth/password-reset/validate` | Public (Rate-limited) | — | Validate a reset token |
+| `POST` | `/api/v1/auth/password-reset/reset` | Public (Rate-limited) | — | Set a new password and revoke sessions |
 | `POST` | `/api/v1/auth/logout` | JWT | Active users | Revoke session(s) & bump `tokenVersion` |
 | `GET` | `/api/v1/auth/me` | JWT | Active users | Get authenticated user info |
 | `GET` | `/api/v1/users/profile` | JWT | Active users | View own profile |
@@ -127,7 +136,27 @@ npm run seed:admin
 - **DB-backed JWT authentication**: verifies signature, `tokenVersion`, and `AccountStatus.ACTIVE` on every protected request.
 - **Server-side RBAC & Separation of Duties**: blocks public Admin registration, blocks self-approval/self-status modification, and enforces `requesterId !== reviewerId && targetUserId !== reviewerId`.
 - **Rate limiting** on `/auth/register`, `/auth/login`, `/auth/refresh-token`.
+- **Password-reset protection**: single-use random tokens are stored only as SHA-256 hashes, expire after a short TTL, and are rate-limited. A successful reset revokes refresh sessions and increments the user's token version.
+- **Configurable email delivery**: development uses an explicit console provider that prints a reset link without claiming email delivery; production requires SMTP configuration.
+- **Audit logging**: security-sensitive authentication, reset, role, account-status, profile, and pickup events record actor/target, timestamp, outcome, and request metadata without passwords or tokens. Audit reads require the `audit:read` permission and audit records cannot be updated or deleted through Mongoose query middleware.
 - **Safe error handling**: stack traces and secrets are never exposed in HTTP responses or logs.
+
+## Day 3 password recovery
+
+In development, leave `EMAIL_PROVIDER=console`. After a reset request, the backend terminal prints a clearly marked `DEV RESET LINK`; paste either the full link or its token into the Flutter Reset Password screen. This provider is rejected in production. For real delivery, set `EMAIL_PROVIDER=smtp`, `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, and `SMTP_PASSWORD`.
+
+The public reset-request response is intentionally identical for registered and unknown email addresses. Reset tokens are generated with cryptographically secure randomness, hashed before storage, expire automatically, cannot be reused, and never appear in production API responses.
+
+## Day 3 security verification
+
+Run:
+
+```bash
+npm run typecheck
+npm test
+```
+
+Verify manually that invalid credentials, invalid/expired reset tokens, rate limits, inactive accounts, unauthorized audit access, and invalid request payloads receive safe responses. The Flutter app includes Forgot Password and Reset Password screens, an admin dashboard for users/pickups/audit logs, and uses the existing backend contracts for customer, collector, company, and authentication flows.
 
 ---
 
@@ -147,4 +176,10 @@ $env:MONGO_TEST_URI="mongodb://127.0.0.1:27017/recyclex_test"
 npm test
 ```
 
-Import `postman/RecycleX_Day1.postman_collection.json` into Postman to test endpoints manually.
+Import these collections into Postman to test endpoints manually:
+
+- `postman/RecycleX_Day1.postman_collection.json` - authentication, RBAC, approvals, and baseline audit access.
+- `postman/RecycleX_Day2.postman_collection.json` - pickup, collector, company, and admin operations.
+- `postman/RecycleX_Day3.postman_collection.json` - security regression, password recovery, session revocation, and audit verification.
+
+For Day 3, run the reset request first. In development, copy the raw token from the backend terminal's `DEV RESET LINK` into the collection variable `resetToken`, then continue with token validation and password reset.

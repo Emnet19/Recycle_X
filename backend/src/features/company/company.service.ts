@@ -5,6 +5,8 @@ import { CollectionModel, ICollection, PickupStatus } from '../collections/colle
 import { AppError } from '../../shared/errors/app-error';
 import { HttpStatus } from '../../constants/http-status.constant';
 import { ErrorCode } from '../../constants/error-codes.constant';
+import { auditService } from '../audit/audit.service';
+import { AuditAction } from '../audit/audit-log.model';
 
 export interface UpdateCompanyProfileDto {
   fullName?: string;
@@ -80,6 +82,14 @@ export class CompanyService {
     if (!company) {
       throw new AppError('Company not found.', HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND);
     }
+    void auditService.log({
+      action: AuditAction.PROFILE_UPDATED,
+      actorId: companyId,
+      targetId: companyId,
+      targetModel: 'User',
+      metadata: { fieldsUpdated: Object.keys(allowedUpdates), profileType: 'COMPANY' },
+      success: true,
+    });
     return toPublicCompany(company);
   }
 

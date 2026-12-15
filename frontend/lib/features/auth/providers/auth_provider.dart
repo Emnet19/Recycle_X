@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
 import '../../../core/constants/app_strings.dart';
@@ -26,11 +26,11 @@ class AuthProvider extends ChangeNotifier {
       _error = null;
       notifyListeners();
       return true;
+    } on ApiException catch (e) {
+      _error = e.message;
+      return false;
     } catch (e) {
-      _error = e.toString().replaceAll('Exception: ', '').replaceAll('ApiException', '').trim();
-      if (_error != null && _error!.contains(':')) {
-        _error = _error!.split(':').last.trim();
-      }
+      _error = e.toString().replaceAll('Exception: ', '').trim();
       return false;
     } finally {
       _setLoading(false);
@@ -73,11 +73,11 @@ class AuthProvider extends ChangeNotifier {
       _error = null;
       notifyListeners();
       return (success: true, requiresApproval: false);
+    } on ApiException catch (e) {
+      _error = e.message;
+      return (success: false, requiresApproval: false);
     } catch (e) {
-      _error = e.toString().replaceAll('Exception: ', '').replaceAll('ApiException', '').trim();
-      if (_error != null && _error!.contains(':')) {
-        _error = _error!.split(':').last.trim();
-      }
+      _error = e.toString().replaceAll('Exception: ', '').trim();
       return (success: false, requiresApproval: false);
     } finally {
       _setLoading(false);

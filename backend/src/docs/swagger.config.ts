@@ -3,10 +3,10 @@ import { Request, Response } from 'express';
 export const swaggerSpec = {
   openapi: '3.0.0',
   info: {
-    title: 'RecycleX API Documentation (Day 1 + Day 2)',
-    version: '1.1.0',
+    title: 'RecycleX API Documentation (Day 1 + Day 2 + Day 3)',
+    version: '1.2.0',
     description:
-      'RecycleX Authentication, RBAC, Account Approval, Pickup Requests, Collector Operations, Company Records & Administrative APIs (Day 1 + Day 2)',
+      'RecycleX Authentication, RBAC, Account Approval, Password Recovery, Audit Logging, Pickup Requests, Collector Operations, Company Records & Administrative APIs',
   },
   servers: [
     {
@@ -51,6 +51,49 @@ export const swaggerSpec = {
           '200': { description: 'Authenticated' },
           '401': { description: 'Invalid credentials or account locked' },
           '403': { description: 'Account pending approval, rejected, suspended, or deactivated' },
+        },
+      },
+    },
+    '/auth/password-reset/request': {
+      post: {
+        summary: 'Request a password-reset email',
+        description: 'Always returns the same generic response whether or not the email exists.',
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object', required: ['email'], properties: { email: { type: 'string', format: 'email' } } } } },
+        },
+        responses: {
+          '200': { description: 'Generic password-reset response' },
+          '400': { description: 'Validation error' },
+          '429': { description: 'Too many reset requests' },
+        },
+      },
+    },
+    '/auth/password-reset/validate': {
+      post: {
+        summary: 'Validate a password-reset token',
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object', required: ['token'], properties: { token: { type: 'string' } } } } },
+        },
+        responses: {
+          '200': { description: 'Token is valid' },
+          '400': { description: 'Invalid or expired token' },
+          '429': { description: 'Too many reset attempts' },
+        },
+      },
+    },
+    '/auth/password-reset/reset': {
+      post: {
+        summary: 'Reset a password with a valid single-use token',
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object', required: ['token', 'newPassword'], properties: { token: { type: 'string' }, newPassword: { type: 'string', format: 'password', minLength: 12 } } } } },
+        },
+        responses: {
+          '200': { description: 'Password reset and existing sessions revoked' },
+          '400': { description: 'Invalid token or password validation error' },
+          '429': { description: 'Too many reset attempts' },
         },
       },
     },
@@ -234,6 +277,9 @@ export const swaggerSpec = {
     },
     '/audit': {
       get: { summary: 'List immutable audit logs (Admin)', security: [{ bearerAuth: [] }], responses: { '200': { description: 'OK' } } },
+    },
+    '/audit/users/{userId}': {
+      get: { summary: 'List immutable audit activity for one user (Admin)', security: [{ bearerAuth: [] }], responses: { '200': { description: 'OK' }, '400': { description: 'Invalid user ID' } } },
     },
   },
 };

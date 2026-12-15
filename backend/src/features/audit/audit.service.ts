@@ -9,6 +9,7 @@ export class AuditService {
     targetModel?: string;
     ipAddress?: string;
     userAgent?: string;
+    success?: boolean;
     metadata?: Record<string, unknown>;
   }): Promise<void> {
     try {
@@ -20,22 +21,24 @@ export class AuditService {
   }
 
   async listLogs(page = 1, limit = 50): Promise<{ logs: IAuditLog[]; total: number }> {
-    const skip = (page - 1) * limit;
+    const safePage = Math.max(1, Math.floor(page));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+    const skip = (safePage - 1) * safeLimit;
     const [logs, total] = await Promise.all([
-      AuditLogModel.find().sort({ createdAt: -1 }).skip(skip).limit(limit),
+      AuditLogModel.find().sort({ createdAt: -1 }).skip(skip).limit(safeLimit),
       AuditLogModel.countDocuments(),
     ]);
     return { logs, total };
   }
 
   async listUserActivity(userId: string, limit = 30): Promise<IAuditLog[]> {
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
     return AuditLogModel.find({
       $or: [{ actorId: userId }, { targetId: userId }],
     })
       .sort({ createdAt: -1 })
-      .limit(limit);
+      .limit(safeLimit);
   }
 }
 
 export const auditService = new AuditService();
-

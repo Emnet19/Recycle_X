@@ -158,6 +158,13 @@ export class AuthService {
     const user = await UserModel.findOne({ email }).select('+passwordHash');
     if (!user) {
       // Generic message: do not reveal whether the account exists
+      void auditService.log({
+        action: AuditAction.LOGIN_FAILED,
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
+        success: false,
+        metadata: { reason: 'INVALID_CREDENTIALS' },
+      });
       throw new AppError(GENERIC_LOGIN_ERROR, HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_CREDENTIALS);
     }
 
@@ -170,6 +177,14 @@ export class AuthService {
         ipAddress: meta?.ipAddress,
         userAgent: meta?.userAgent,
         metadata: { remainingMinutes: remainingMin },
+      });
+      void auditService.log({
+        action: AuditAction.LOGIN_FAILED,
+        actorId: user._id.toString(),
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
+        success: false,
+        metadata: { reason: 'ACCOUNT_LOCKED' },
       });
       throw new AppError(
         `Account temporarily locked due to repeated failed attempts. Try again in ${remainingMin} minute(s).`,
@@ -200,7 +215,8 @@ export class AuthService {
         actorId: user._id.toString(),
         ipAddress: meta?.ipAddress,
         userAgent: meta?.userAgent,
-        metadata: { attempts: user.failedLoginAttempts },
+        success: false,
+        metadata: { attempts: user.failedLoginAttempts, reason: 'INVALID_CREDENTIALS' },
       });
 
       throw new AppError(GENERIC_LOGIN_ERROR, HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_CREDENTIALS);
@@ -208,6 +224,14 @@ export class AuthService {
 
     // Enforce account status checks after password verification
     if (user.status === AccountStatus.PENDING_APPROVAL) {
+      void auditService.log({
+        action: AuditAction.LOGIN_FAILED,
+        actorId: user._id.toString(),
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
+        success: false,
+        metadata: { reason: 'PENDING_APPROVAL' },
+      });
       throw new AppError(
         'Your account is pending administrator approval.',
         HttpStatus.FORBIDDEN,
@@ -216,6 +240,14 @@ export class AuthService {
     }
 
     if (user.status === AccountStatus.REJECTED) {
+      void auditService.log({
+        action: AuditAction.LOGIN_FAILED,
+        actorId: user._id.toString(),
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
+        success: false,
+        metadata: { reason: 'REJECTED' },
+      });
       throw new AppError(
         'Your account application was rejected.',
         HttpStatus.FORBIDDEN,
@@ -224,6 +256,14 @@ export class AuthService {
     }
 
     if (user.status === AccountStatus.SUSPENDED) {
+      void auditService.log({
+        action: AuditAction.LOGIN_FAILED,
+        actorId: user._id.toString(),
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
+        success: false,
+        metadata: { reason: 'SUSPENDED' },
+      });
       throw new AppError(
         'Your account is suspended. Contact an administrator.',
         HttpStatus.FORBIDDEN,
@@ -232,6 +272,14 @@ export class AuthService {
     }
 
     if (user.status === AccountStatus.DEACTIVATED) {
+      void auditService.log({
+        action: AuditAction.LOGIN_FAILED,
+        actorId: user._id.toString(),
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
+        success: false,
+        metadata: { reason: 'DEACTIVATED' },
+      });
       throw new AppError(
         'Your account has been deactivated.',
         HttpStatus.FORBIDDEN,
@@ -268,6 +316,13 @@ export class AuthService {
     try {
       payload = JwtSecurity.verifyRefreshToken(token);
     } catch {
+      void auditService.log({
+        action: AuditAction.REFRESH_TOKEN_REVOKED,
+        success: false,
+        metadata: { reason: 'INVALID_OR_EXPIRED_TOKEN' },
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
+      });
       throw new AppError('Invalid or expired refresh token.', HttpStatus.UNAUTHORIZED, ErrorCode.TOKEN_INVALID);
     }
 
@@ -275,6 +330,13 @@ export class AuthService {
     const session = await RefreshSessionModel.findOne({ tokenHash: incomingHash });
 
     if (!session) {
+      void auditService.log({
+        action: AuditAction.REFRESH_TOKEN_REVOKED,
+        success: false,
+        metadata: { reason: 'SESSION_NOT_FOUND' },
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
+      });
       throw new AppError('Refresh session not found or expired.', HttpStatus.UNAUTHORIZED, ErrorCode.TOKEN_INVALID);
     }
 
@@ -285,6 +347,15 @@ export class AuthService {
         { $set: { revokedAt: new Date(), revokedReason: 'TOKEN_REUSE_DETECTED' } }
       );
       await UserModel.findByIdAndUpdate(session.userId, { $inc: { tokenVersion: 1 } });
+      void auditService.log({
+        action: AuditAction.REFRESH_TOKEN_REUSE_DETECTED,
+        actorId: session.userId.toString(),
+        targetId: session.userId.toString(),
+        targetModel: 'User',
+        success: false,
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
+      });
       throw new AppError(
         'Refresh token has already been used or revoked. Please log in again.',
         HttpStatus.UNAUTHORIZED,
@@ -296,6 +367,16 @@ export class AuthService {
       session.revokedAt = new Date();
       session.revokedReason = 'EXPIRED';
       await session.save();
+      void auditService.log({
+        action: AuditAction.REFRESH_TOKEN_REVOKED,
+        actorId: session.userId.toString(),
+        targetId: session.userId.toString(),
+        targetModel: 'User',
+        success: false,
+        metadata: { reason: 'EXPIRED' },
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
+      });
       throw new AppError('Refresh token has expired.', HttpStatus.UNAUTHORIZED, ErrorCode.TOKEN_EXPIRED);
     }
 
@@ -323,6 +404,16 @@ export class AuthService {
     session.replacedByTokenHash = JwtSecurity.hashToken(nextTokens.refreshToken);
     await session.save();
 
+    void auditService.log({
+      action: AuditAction.REFRESH_TOKEN_ROTATED,
+      actorId: user._id.toString(),
+      targetId: user._id.toString(),
+      targetModel: 'User',
+      success: true,
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+    });
+
     return nextTokens;
   }
 
@@ -348,6 +439,7 @@ export class AuthService {
       actorId: userId,
       ipAddress: meta?.ipAddress,
       userAgent: meta?.userAgent,
+      success: true,
     });
   }
 

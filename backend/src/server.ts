@@ -5,19 +5,24 @@ import { env } from './config/env.config';
 import { logger } from './config/logger.config';
 
 async function bootstrap(): Promise<void> {
+  logger.info('🚀 BACKEND STARTING | Starting RecycleX API server...');
+
   // Connect to MongoDB (fail safely and exit if DB connection fails)
   try {
     await connectDatabase();
     await roleService.seedDefaultRoles();
   } catch (err) {
-    logger.error('Startup aborted:', err instanceof Error ? err.message : 'Database initialization failed.');
+    logger.error(
+      '❌ BACKEND STOPPED | Startup aborted:',
+      err instanceof Error ? err.message : 'Database initialization failed.',
+    );
     process.exit(1);
   }
 
   const app = createApp();
 
   const server = app.listen(env.PORT, () => {
-    logger.info(`RecycleX API server started`);
+    logger.info('✅ BACKEND READY | RecycleX API server started successfully.');
     logger.info(`Environment : ${env.NODE_ENV}`);
     logger.info(`Port        : ${env.PORT}`);
     logger.info(`Base URL    : http://localhost:${env.PORT}${env.API_PREFIX}`);
