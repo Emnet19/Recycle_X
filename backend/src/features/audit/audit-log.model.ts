@@ -6,6 +6,13 @@ export enum AuditAction {
   USER_LOGGED_OUT = 'USER_LOGGED_OUT',
   LOGIN_FAILED = 'LOGIN_FAILED',
   ACCOUNT_LOCKED = 'ACCOUNT_LOCKED',
+  REFRESH_TOKEN_ROTATED = 'REFRESH_TOKEN_ROTATED',
+  REFRESH_TOKEN_REVOKED = 'REFRESH_TOKEN_REVOKED',
+  REFRESH_TOKEN_REUSE_DETECTED = 'REFRESH_TOKEN_REUSE_DETECTED',
+  PASSWORD_RESET_REQUESTED = 'PASSWORD_RESET_REQUESTED',
+  PASSWORD_RESET_DELIVERY_FAILED = 'PASSWORD_RESET_DELIVERY_FAILED',
+  PASSWORD_RESET_FAILED = 'PASSWORD_RESET_FAILED',
+  PASSWORD_RESET_COMPLETED = 'PASSWORD_RESET_COMPLETED',
   ROLE_CHANGED = 'ROLE_CHANGED',
   ROLE_CHANGE_REQUESTED = 'ROLE_CHANGE_REQUESTED',
   ROLE_CHANGE_APPROVED = 'ROLE_CHANGE_APPROVED',
@@ -31,6 +38,7 @@ export interface IAuditLog extends Document {
   targetModel?: string;
   ipAddress?: string;
   userAgent?: string;
+  success: boolean;
   metadata?: Record<string, unknown>;
   createdAt: Date;
 }
@@ -61,6 +69,11 @@ const AuditLogSchema = new Schema<IAuditLog>(
     userAgent: {
       type: String,
     },
+    success: {
+      type: Boolean,
+      default: true,
+      index: true,
+    },
     metadata: {
       type: Schema.Types.Mixed,
     },
@@ -72,9 +85,11 @@ const AuditLogSchema = new Schema<IAuditLog>(
 );
 
 // Immutable audit logs – prevent updates and deletes at the schema level
-AuditLogSchema.pre('findOneAndUpdate', function () {
-  throw new Error('Audit logs are immutable and cannot be modified.');
-});
+AuditLogSchema.pre(
+  /^(updateOne|updateMany|findOneAndUpdate|deleteOne|deleteMany|findOneAndDelete|findByIdAndDelete)$/,
+  function () {
+    throw new Error('Audit logs are immutable and cannot be modified.');
+  }
+);
 
 export const AuditLogModel = model<IAuditLog>('AuditLog', AuditLogSchema);
-

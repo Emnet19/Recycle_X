@@ -1,4 +1,4 @@
-﻿import '../../../core/network/api_client.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../models/user_model.dart';
 
@@ -16,6 +16,7 @@ class AuthService {
       uid: (map['id'] ?? '').toString(),
       email: (map['email'] ?? '').toString(),
       role: (map['role'] ?? 'customer').toString(),
+      status: map['status']?.toString(),
       displayName: map['fullName']?.toString(),
       phoneNumber: map['phoneNumber']?.toString(),
       emailVerified: false,
@@ -46,17 +47,58 @@ class AuthService {
     required String email,
     required String password,
   }) async {
-    final data = await ApiClient.post(ApiEndpoints.login, {
-      'email': email.trim(),
-      'password': password,
-    }, auth: false);
+    final data = await ApiClient.post(
+        ApiEndpoints.login,
+        {
+          'email': email.trim(),
+          'password': password,
+        },
+        auth: false);
     _setSessionFromResult(data);
     return _currentUser!;
   }
 
+  static Future<String> requestPasswordReset({required String email}) async {
+    final data = await ApiClient.post(
+      ApiEndpoints.passwordResetRequest,
+      {'email': email.trim()},
+      auth: false,
+    );
+    final map = (data as Map).cast<String, dynamic>();
+    return (map['message'] ??
+            'If an account exists for that email, password-reset instructions have been sent.')
+        .toString();
+  }
+
+  static Future<DateTime?> validatePasswordResetToken(
+      {required String token}) async {
+    final data = await ApiClient.post(
+      ApiEndpoints.passwordResetValidate,
+      {'token': token.trim()},
+      auth: false,
+    );
+    final map = (data as Map).cast<String, dynamic>();
+    final value = map['expiresAt'];
+    return value == null ? null : DateTime.tryParse(value.toString());
+  }
+
+  static Future<String> resetPassword({
+    required String token,
+    required String newPassword,
+  }) async {
+    final data = await ApiClient.post(
+      ApiEndpoints.passwordReset,
+      {'token': token.trim(), 'newPassword': newPassword},
+      auth: false,
+    );
+    final map = (data as Map).cast<String, dynamic>();
+    return (map['message'] ?? 'Password reset successfully.').toString();
+  }
+
   /// Registers an account.
   /// Returns (user, requiresApproval). If approval is required, no tokens/session are stored.
-  static Future<({UserModel user, bool requiresApproval, String? message})> register({
+  static Future<({UserModel user, bool requiresApproval, String? message})>
+      register({
     required String email,
     required String password,
     required String role,
@@ -79,7 +121,8 @@ class AuthService {
       if (registrationNumber != null && registrationNumber.trim().isNotEmpty)
         'registrationNumber': registrationNumber.trim(),
     };
-    final data = await ApiClient.post(ApiEndpoints.register, payload, auth: false);
+    final data =
+        await ApiClient.post(ApiEndpoints.register, payload, auth: false);
     final map = (data as Map).cast<String, dynamic>();
     final requiresApproval = map['requiresApproval'] == true;
     final user = _userFromApi(map['user']);
@@ -106,6 +149,7 @@ class AuthService {
       uid: (map['id'] ?? map['_id'] ?? _currentUser?.uid ?? '').toString(),
       email: (map['email'] ?? _currentUser?.email ?? '').toString(),
       role: (map['role'] ?? _currentUser?.role ?? 'customer').toString(),
+      status: map['status']?.toString() ?? _currentUser?.status,
       displayName: map['fullName']?.toString() ?? _currentUser?.displayName,
       phoneNumber: map['phoneNumber']?.toString() ?? _currentUser?.phoneNumber,
       emailVerified: false,
@@ -134,6 +178,7 @@ class AuthService {
       uid: (map['id'] ?? map['_id'] ?? _currentUser?.uid ?? '').toString(),
       email: (map['email'] ?? _currentUser?.email ?? '').toString(),
       role: (map['role'] ?? _currentUser?.role ?? 'customer').toString(),
+      status: map['status']?.toString() ?? _currentUser?.status,
       displayName: map['fullName']?.toString(),
       phoneNumber: map['phoneNumber']?.toString(),
       emailVerified: false,
@@ -159,5 +204,3 @@ class AuthService {
     }
   }
 }
-
-

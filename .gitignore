@@ -46,3 +46,44 @@ frontend/coverage/
 # Scratch files
 server-test-err.txt
 server-test-out.txt
+# Ignore generated Postman artifacts while keeping reusable API collections.
+backend/postman/*
+!backend/postman/*.postman_collection.json
+backend/.env
+frontend/.dart_tool/
+frontend/build/
+frontend/.idea/
+frontend/.vscode/
+frontend/devtools_options.yaml
+frontend/android/.gradle/
+frontend/android/local.properties
+frontend/**/Generated.xcconfig
+frontend/**/flutter_export_environment.sh
+*.tsbuildinfo
+
+# ==============================================================================
+# Build outputs & large binaries (repository-wide, disk-space safe)
+# ==============================================================================
+# Never commit generated build directories or dependency caches
+**/build/
+**/.dart_tool/
+**/.gradle/
+**/.cxx/
+**/node_modules/
+**/dist/
+**/local.properties
+
+# Packaged app binaries and dumps
+*.apk
+*.aab
+*.ipa
+*.hprof
+*.class
+*.symbols
+
+# Flutter/Android generated plugin glue
+**/GeneratedPluginRegistrant.*
+**/generated_plugin_registrant.*
+**/generated_plugins.cmake
+**/flutter_export_environment.sh
+**/Generated.xcconfig

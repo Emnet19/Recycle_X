@@ -65,3 +65,22 @@ export const logoutSchema = z
     refreshToken: z.string().min(1).optional(),
   })
   .default({});
+
+export const passwordResetRequestSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().email('Invalid email address format.'),
+  })
+  .strict();
+
+export const passwordResetTokenSchema = z
+  .object({
+    token: z.string().trim().min(32).max(200),
+  })
+  .strict();
+
+export const passwordResetSchema = z
+  .object({
+    token: z.string().trim().min(32).max(200),
+    newPassword: strongPasswordSchema,
+  })
+  .strict();

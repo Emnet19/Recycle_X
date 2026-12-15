@@ -1,9 +1,11 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../../features/auth/presentation/pages/splash_screen.dart';
 import '../../features/auth/presentation/pages/onboarding_page.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
 import '../../features/auth/presentation/pages/register_page.dart';
 import '../../features/auth/presentation/pages/forgot_password_page.dart';
+import '../../features/auth/presentation/pages/reset_password_page.dart';
+import '../../features/admin/presentation/pages/admin_dashboard_page.dart';
 import '../../features/customer/presentation/pages/customer_home_page.dart';
 import '../../features/customer/presentation/pages/map_page.dart';
 import '../../features/collector/presentation/pages/kebele_collector_home_page.dart';
@@ -26,6 +28,8 @@ class Routes {
   static const String login = '/login';
   static const String register = '/register';
   static const String forgotPassword = '/forgot-password';
+  static const String resetPassword = '/reset-password';
+  static const String adminDashboard = '/admin/dashboard';
 
   // Customer
   static const String customerHome = '/customer/home';
@@ -77,6 +81,18 @@ class AppRouter {
 
       case Routes.forgotPassword:
         return _build(const ForgotPasswordPage());
+
+      case Routes.resetPassword:
+        final args = settings.arguments;
+        final token = args is String
+            ? args
+            : args is Map
+                ? args['token']?.toString()
+                : null;
+        return _build(ResetPasswordPage(initialToken: token));
+
+      case Routes.adminDashboard:
+        return _build(const AdminDashboardPage());
 
       case Routes.customerHome:
         return _build(const CustomerHomePage());
@@ -130,12 +146,10 @@ class AppRouter {
         return Routes.kebeleCollectorHome;
       case AppStrings.roleCommunityCollector:
         return Routes.communityCollectorHome;
-      case AppStrings.roleCollector:
-        return Routes.kebeleCollectorHome;
       case AppStrings.roleCompany:
         return Routes.companyHome;
       case AppStrings.roleAdmin:
-        return '/admin/dashboard'; // future
+        return Routes.adminDashboard;
       case AppStrings.roleCustomer:
       default:
         return Routes.customerHome;
@@ -184,4 +198,3 @@ class _NotFoundPage extends StatelessWidget {
     );
   }
 }
-

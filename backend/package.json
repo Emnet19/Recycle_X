@@ -11,11 +11,12 @@
     "typecheck": "tsc --noEmit",
     "start": "node dist/server.js",
     "seed:admin": "tsx src/scripts/seed-admin.ts",
-    "test": "vitest run tests/day1.unit.test.ts tests/day2.unit.test.ts",
+    "test": "vitest run tests/day1.unit.test.ts tests/day2.unit.test.ts tests/day3.unit.test.ts",
     "test:integration": "vitest run tests/day1.test.ts",
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@types/nodemailer": "^8.0.2",
     "argon2": "^0.41.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
@@ -24,6 +25,7 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.5",
+    "nodemailer": "^10.6.7",
     "swagger-ui-express": "^5.0.1",
     "zod": "^3.24.1"
   },

@@ -21,6 +21,21 @@ export function createAuthRateLimiter(maxRequests = env.AUTH_RATE_LIMIT_MAX) {
 
 export const authRateLimiter = createAuthRateLimiter();
 
+export const passwordResetRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    res.status(429).json({
+      success: false,
+      errorCode: ErrorCode.TOO_MANY_REQUESTS,
+      message: 'Too many password-reset attempts. Please try again later.',
+      timestamp: new Date().toISOString(),
+    });
+  },
+});
+
 /**
  * Light rate limiter for state-changing Day 2 operations (pickup creation,
  * collector assignment). Keeps abusive clients from hammering write endpoints.
@@ -43,4 +58,3 @@ export function createSensitiveRateLimiter(maxRequests = 300) {
 }
 
 export const sensitiveRateLimiter = createSensitiveRateLimiter();
-

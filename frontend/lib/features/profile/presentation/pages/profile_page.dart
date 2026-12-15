@@ -54,7 +54,7 @@ class ProfilePage extends StatelessWidget {
                 _row('Phone', phone),
                 if (zone != null && zone.isNotEmpty) ...[const Divider(height: 1), _row('Zone / Org', zone)],
                 const Divider(height: 1),
-                _row('Backend', 'Connected (Day 1)'),
+                _row('Backend', 'Connected (Day 2 integrated)'),
               ]),
               const SizedBox(height: 20),
               SizedBox(

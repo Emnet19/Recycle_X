@@ -9,6 +9,7 @@ class UserModel {
 
   /// One of: 'customer', 'kebele_collector', 'community_collector', 'company', 'admin'
   final String role;
+  final String? status;
 
   final bool emailVerified;
   final DateTime? createdAt;
@@ -25,6 +26,7 @@ class UserModel {
     required this.uid,
     required this.email,
     required this.role,
+    this.status,
     this.displayName,
     this.photoUrl,
     this.phoneNumber,
@@ -41,6 +43,7 @@ class UserModel {
       uid: map['uid'] as String,
       email: map['email'] as String,
       role: map['role'] as String? ?? 'customer',
+      status: map['status'] as String?,
       displayName: map['displayName'] as String?,
       photoUrl: map['photoUrl'] as String?,
       phoneNumber: map['phoneNumber'] as String?,
@@ -60,6 +63,7 @@ class UserModel {
       'uid': uid,
       'email': email,
       'role': role,
+      if (status != null) 'status': status,
       if (displayName != null) 'displayName': displayName,
       if (photoUrl != null) 'photoUrl': photoUrl,
       if (phoneNumber != null) 'phoneNumber': phoneNumber,
@@ -76,6 +80,7 @@ class UserModel {
     String? uid,
     String? email,
     String? role,
+    String? status,
     String? displayName,
     String? photoUrl,
     String? phoneNumber,
@@ -90,6 +95,7 @@ class UserModel {
       uid: uid ?? this.uid,
       email: email ?? this.email,
       role: role ?? this.role,
+      status: status ?? this.status,
       displayName: displayName ?? this.displayName,
       photoUrl: photoUrl ?? this.photoUrl,
       phoneNumber: phoneNumber ?? this.phoneNumber,
