@@ -7,11 +7,14 @@ export class AuditController {
     try {
       const page = Number(req.query.page) || 1;
       const limit = Number(req.query.limit) || 50;
-      const result = await auditService.listLogs(page, limit);
+      const action = req.query.action as string | undefined;
+      const success = typeof req.query.success === 'boolean' ? req.query.success : undefined;
+      const result = await auditService.listLogs(page, limit, { action, success });
       ApiResponse.success(res, result.logs, undefined, 200, {
         page,
         limit,
         total: result.total,
+        totalPages: Math.ceil(result.total / limit),
       });
     } catch (error) {
       next(error);

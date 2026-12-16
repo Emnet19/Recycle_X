@@ -82,6 +82,7 @@ const state = vi.hoisted(() => ({
 function wrapQuery<T>(value: T) {
   const query = {
     select: () => query,
+    populate: () => query,
     sort: () => query,
     skip: () => query,
     limit: () => query,

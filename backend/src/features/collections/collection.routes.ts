@@ -80,6 +80,12 @@ router.patch(
 
 // ── Admin pickup management ──────────────────────────────────────────────────
 router.get(
+  '/stats',
+  authorizePermissions(Permission.PICKUP_READ_ANY),
+  collectionController.adminGetStats
+);
+
+router.get(
   '/',
   authorizePermissions(Permission.PICKUP_READ_ANY),
   validate({ query: listPickupsQuerySchema }),

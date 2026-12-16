@@ -20,13 +20,25 @@ export class AuditService {
     }
   }
 
-  async listLogs(page = 1, limit = 50): Promise<{ logs: IAuditLog[]; total: number }> {
+  async listLogs(
+    page = 1,
+    limit = 50,
+    filters: { action?: string; success?: boolean } = {}
+  ): Promise<{ logs: IAuditLog[]; total: number }> {
     const safePage = Math.max(1, Math.floor(page));
     const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
     const skip = (safePage - 1) * safeLimit;
+    const query: Record<string, unknown> = {};
+    if (filters.action) query.action = filters.action;
+    if (filters.success !== undefined) query.success = filters.success;
+
     const [logs, total] = await Promise.all([
-      AuditLogModel.find().sort({ createdAt: -1 }).skip(skip).limit(safeLimit),
-      AuditLogModel.countDocuments(),
+      AuditLogModel.find(query)
+        .populate('actorId', 'fullName email role')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(safeLimit),
+      AuditLogModel.countDocuments(query),
     ]);
     return { logs, total };
   }

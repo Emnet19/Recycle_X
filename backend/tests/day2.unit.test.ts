@@ -818,4 +818,43 @@ describe('RecycleX Backend — Day 2 RBAC, Pickups, Collector & Company Operatio
     expect(detail.status).toBe(200);
     expect(detail.body.data.status).toBe(PickupStatus.PENDING);
   });
+
+  it('13. provides admin stats endpoints and pickup search filtering without leaking to non-admins', async () => {
+    const admin = seedUser({ role: UserRole.ADMIN });
+    const customer = seedUser({ role: UserRole.CUSTOMER });
+    seedUser({ role: UserRole.KEBELE_COLLECTOR, status: AccountStatus.PENDING_APPROVAL });
+
+    seedCollection({
+      customerId: customer.user._id,
+      status: PickupStatus.PENDING,
+      subcity: 'Bole',
+    });
+    seedCollection({
+      customerId: customer.user._id,
+      status: PickupStatus.COMPLETED,
+      subcity: 'Kirkos',
+    });
+
+    const userStats = await request(app).get('/api/v1/users/stats').set(bearer(admin.token));
+    expect(userStats.status).toBe(200);
+    expect(userStats.body.data.totalUsers).toBe(3);
+    expect(userStats.body.data.byRole.customer).toBe(1);
+    expect(userStats.body.data.byStatus.PENDING_APPROVAL).toBe(1);
+
+    const pickupStats = await request(app).get('/api/v1/collections/stats').set(bearer(admin.token));
+    expect(pickupStats.status).toBe(200);
+    expect(pickupStats.body.data.totalPickups).toBe(2);
+    expect(pickupStats.body.data.byStatus.PENDING).toBe(1);
+    expect(pickupStats.body.data.byStatus.COMPLETED).toBe(1);
+
+    const searchRes = await request(app)
+      .get('/api/v1/collections?search=Kirkos')
+      .set(bearer(admin.token));
+    expect(searchRes.status).toBe(200);
+    expect(searchRes.body.data).toHaveLength(1);
+    expect(searchRes.body.data[0].address.subcity).toBe('Kirkos');
+
+    const denied = await request(app).get('/api/v1/users/stats').set(bearer(customer.token));
+    expect(denied.status).toBe(403);
+  });
 });

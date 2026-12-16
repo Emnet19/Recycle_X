@@ -185,3 +185,8 @@ Thumbs.db
 
 # DevTools local options
 devtools_options.yaml
+
+# Local Flutter dart-define environment files
+env.json
+.env
+.env.local

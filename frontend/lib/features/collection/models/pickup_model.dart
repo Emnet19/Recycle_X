@@ -1,4 +1,24 @@
-﻿class PickupModel {
+class PickupStatusHistoryEntry {
+  final String status;
+  final DateTime? changedAt;
+  final String? note;
+
+  const PickupStatusHistoryEntry({
+    required this.status,
+    this.changedAt,
+    this.note,
+  });
+
+  factory PickupStatusHistoryEntry.fromJson(Map<String, dynamic> json) {
+    return PickupStatusHistoryEntry(
+      status: (json['status'] ?? '').toString(),
+      changedAt: json['changedAt'] != null ? DateTime.tryParse(json['changedAt'].toString()) : null,
+      note: json['note']?.toString(),
+    );
+  }
+}
+
+class PickupModel {
   final String id;
   final String type;
   final String status;
@@ -13,7 +33,10 @@
   final String? customerName;
   final String? customerPhone;
   final String? collectorName;
+  final String? collectorPhone;
+  final String? collectorZone;
   final String? companyName;
+  final List<PickupStatusHistoryEntry> statusHistory;
   final DateTime? completedAt;
   final DateTime? createdAt;
 
@@ -32,22 +55,24 @@
     this.customerName,
     this.customerPhone,
     this.collectorName,
+    this.collectorPhone,
+    this.collectorZone,
     this.companyName,
+    this.statusHistory = const [],
     this.completedAt,
     this.createdAt,
   });
 
   factory PickupModel.fromJson(Map<String, dynamic> json) {
     final address = (json['address'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final customer = json['customerId'] is Map
-        ? (json['customerId'] as Map).cast<String, dynamic>()
-        : null;
+    final customer =
+        json['customerId'] is Map ? (json['customerId'] as Map).cast<String, dynamic>() : null;
     final collector = json['assignedCollectorId'] is Map
         ? (json['assignedCollectorId'] as Map).cast<String, dynamic>()
         : null;
-    final company = json['companyId'] is Map
-        ? (json['companyId'] as Map).cast<String, dynamic>()
-        : null;
+    final company =
+        json['companyId'] is Map ? (json['companyId'] as Map).cast<String, dynamic>() : null;
+    final rawHistory = json['statusHistory'] as List? ?? const [];
 
     double? toDouble(dynamic v) {
       if (v is num) return v.toDouble();
@@ -74,7 +99,13 @@
       customerName: customer?['fullName']?.toString(),
       customerPhone: customer?['phoneNumber']?.toString(),
       collectorName: collector?['fullName']?.toString(),
+      collectorPhone: collector?['phoneNumber']?.toString(),
+      collectorZone: collector?['zoneOrSubcity']?.toString(),
       companyName: company?['companyName']?.toString() ?? company?['fullName']?.toString(),
+      statusHistory: rawHistory
+          .whereType<Map>()
+          .map((e) => PickupStatusHistoryEntry.fromJson(e.cast<String, dynamic>()))
+          .toList(),
       completedAt: toDate(json['completedAt']),
       createdAt: toDate(json['createdAt']),
     );
@@ -87,5 +118,6 @@
     return parts.join(', ');
   }
 
-  String get categoryLabel => categories.map((c) => c[0].toUpperCase() + c.substring(1)).join(', ');
+  String get categoryLabel =>
+      categories.where((c) => c.isNotEmpty).map((c) => c[0].toUpperCase() + c.substring(1)).join(', ');
 }

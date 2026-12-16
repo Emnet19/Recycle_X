@@ -1,13 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_strings.dart';
+import '../../../../core/routing/app_router.dart';
 
-/// Onboarding flow — merges all three original onboarding screens:
-///   1. lib/components/cleaner.dart  → slide 1
-///   2. lib/components/schedule.dart → slide 2
-///   3. lib/components/earn_coin.dart → slide 3
-///
-/// Uses a PageView so users can swipe between slides.
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({super.key});
 
@@ -33,18 +28,18 @@ class _OnboardingPageState extends State<OnboardingPage> {
     _OnboardingSlide(
       title: AppStrings.onboarding3Title,
       subtitle: AppStrings.onboarding3Subtitle,
-      image: 'assets/Image/coinPro.png',
+      image: 'assets/Image/leaf.png',
     ),
   ];
 
   void _goToLogin() {
-    Navigator.pushReplacementNamed(context, '/login');
+    Navigator.pushReplacementNamed(context, Routes.login);
   }
 
   void _nextPage() {
     if (_currentPage < _slides.length - 1) {
       _pageController.nextPage(
-        duration: const Duration(milliseconds: 300),
+        duration: const Duration(milliseconds: 280),
         curve: Curves.easeInOut,
       );
     } else {
@@ -61,11 +56,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.surface,
       body: SafeArea(
         child: Column(
           children: [
-            // ── Top bar (Skip button) ────────────────────────────────
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: SizedBox(
@@ -94,8 +88,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 ),
               ),
             ),
-
-            // ── PageView (Slide content) ─────────────────────────────
             Expanded(
               child: PageView.builder(
                 controller: _pageController,
@@ -104,56 +96,34 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 itemBuilder: (ctx, i) => _SlideView(slide: _slides[i]),
               ),
             ),
-
-            // ── Bottom nav (dots + button) ───────────────────────────
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Dot indicators
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: List.generate(
                       _slides.length,
                       (i) => AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
+                        duration: const Duration(milliseconds: 250),
                         margin: const EdgeInsets.symmetric(horizontal: 4),
                         width: _currentPage == i ? 22 : 8,
                         height: 8,
                         decoration: BoxDecoration(
-                          color: _currentPage == i
-                              ? AppColors.primary
-                              : AppColors.primaryLighter,
+                          color: _currentPage == i ? AppColors.primary : AppColors.primaryLighter,
                           borderRadius: BorderRadius.circular(4),
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 24),
-
-                  // Next / Get Started button
                   SizedBox(
                     width: double.infinity,
-                    height: 52,
                     child: ElevatedButton(
                       onPressed: _nextPage,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
                       child: Text(
-                        _currentPage == _slides.length - 1
-                            ? AppStrings.getStarted
-                            : 'Next',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
+                        _currentPage == _slides.length - 1 ? AppStrings.getStarted : 'Next',
                       ),
                     ),
                   ),
@@ -167,7 +137,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 }
 
-// ─── Data class ───────────────────────────────────────────────────────────────
 class _OnboardingSlide {
   final String title;
   final String subtitle;
@@ -180,7 +149,6 @@ class _OnboardingSlide {
   });
 }
 
-// ─── Slide widget ─────────────────────────────────────────────────────────────
 class _SlideView extends StatelessWidget {
   final _OnboardingSlide slide;
   const _SlideView({required this.slide});
@@ -196,9 +164,9 @@ class _SlideView extends StatelessWidget {
             slide.title,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-              color: AppColors.primary,
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
               height: 1.25,
             ),
           ),
@@ -206,14 +174,8 @@ class _SlideView extends StatelessWidget {
           Expanded(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxHeight: 220,
-                  maxWidth: 240,
-                ),
-                child: Image.asset(
-                  slide.image,
-                  fit: BoxFit.contain,
-                ),
+                constraints: const BoxConstraints(maxHeight: 220, maxWidth: 240),
+                child: Image.asset(slide.image, fit: BoxFit.contain),
               ),
             ),
           ),

@@ -1,4 +1,4 @@
-﻿name: recycle_x
+name: recycle_x
 description: "Turning Waste Into Value"
 publish_to: 'none'
 version: 1.0.0+1
@@ -27,6 +27,7 @@ dependencies:
   # Utilities
   intl: ^0.19.0
   image_picker: ^1.1.2
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:
