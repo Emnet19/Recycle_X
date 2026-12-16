@@ -13,7 +13,6 @@ class LanguageService {
     'en': {
       'profile': 'Profile',
       'editProfile': 'Edit Profile',
-      'payment': 'Payment Methods',
       'notifications': 'Notifications',
       'language': 'Language',
       'help': 'Help Center',
@@ -23,12 +22,10 @@ class LanguageService {
       'level': 'Level 4 Recycler',
       'home': 'Home',
       'schedule': 'Schedule',
-      'wallet': 'Wallet',
     },
     'am': {
       'profile': 'መገለጫ',
       'editProfile': 'መገለጫ አርትዕ',
-      'payment': 'የክፍያ ዘዴዎች',
       'notifications': 'ማሳወቂያዎች',
       'language': 'ቋንቋ',
       'help': 'የእገዛ ማዕከል',
@@ -38,7 +35,6 @@ class LanguageService {
       'level': 'ደረጃ 4 መለስ',
       'home': 'ቤት',
       'schedule': 'መርሃ ግብር',
-      'wallet': 'ቦርሳ',
     },
   };
 

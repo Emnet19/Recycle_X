@@ -4,14 +4,18 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'api_endpoints.dart';
 
-/// Thin HTTP client wrapper for RecycleX backend with terminal status logging.
+/// Thin HTTP client wrapper for RecycleX backend with terminal status logging
+/// and token-refresh synchronization callbacks.
 class ApiClient {
   ApiClient._();
 
   static const Duration _timeout = Duration(seconds: 15);
 
+  static http.Client httpClient = http.Client();
   static String? _accessToken;
   static String? _refreshToken;
+  static Future<void> Function(String accessToken, String refreshToken)? onTokensRefreshed;
+  static Future<void> Function()? onSessionInvalidated;
 
   static String? get accessToken => _accessToken;
   static String? get refreshToken => _refreshToken;
@@ -28,21 +32,18 @@ class ApiClient {
 
   static Map<String, String> _headers({bool json = true, bool auth = true}) => {
         if (json) 'Content-Type': 'application/json',
-        if (auth && _accessToken != null)
-          'Authorization': 'Bearer $_accessToken',
+        if (auth && _accessToken != null) 'Authorization': 'Bearer $_accessToken',
       };
 
   static Future<dynamic> get(String url, {bool auth = true}) {
     return _send('GET', url, auth: auth);
   }
 
-  static Future<dynamic> post(String url, Map<String, dynamic> body,
-      {bool auth = true}) {
+  static Future<dynamic> post(String url, Map<String, dynamic> body, {bool auth = true}) {
     return _send('POST', url, body: body, auth: auth);
   }
 
-  static Future<dynamic> patch(String url, Map<String, dynamic> body,
-      {bool auth = true}) {
+  static Future<dynamic> patch(String url, Map<String, dynamic> body, {bool auth = true}) {
     return _send('PATCH', url, body: body, auth: auth);
   }
 
@@ -69,48 +70,45 @@ class ApiClient {
 
       switch (method) {
         case 'GET':
-          response = await http.get(uri, headers: headers).timeout(_timeout);
+          response = await httpClient.get(uri, headers: headers).timeout(_timeout);
           break;
         case 'POST':
-          response = await http
-              .post(uri, headers: headers, body: encodedBody)
-              .timeout(_timeout);
+          response = await httpClient.post(uri, headers: headers, body: encodedBody).timeout(_timeout);
           break;
         case 'PATCH':
-          response = await http
-              .patch(uri, headers: headers, body: encodedBody)
-              .timeout(_timeout);
+          response = await httpClient.patch(uri, headers: headers, body: encodedBody).timeout(_timeout);
           break;
         case 'DELETE':
-          response = await http.delete(uri, headers: headers).timeout(_timeout);
+          response = await httpClient.delete(uri, headers: headers).timeout(_timeout);
           break;
         default:
           throw UnsupportedError('Unsupported HTTP method: $method');
       }
     } on TimeoutException {
       stopwatch.stop();
-      const msg =
-          'Request timed out. Verify the backend server is running and reachable.';
       debugPrint(
-        '⏱️ REQUEST TIMEOUT | $request | ${stopwatch.elapsedMilliseconds}ms | $msg',
+        '⏱️ REQUEST TIMEOUT | $request | uri=$url | baseUrl=${ApiEndpoints.baseUrl} | ${stopwatch.elapsedMilliseconds}ms',
       );
-      throw const ApiException(statusCode: 408, message: msg);
+      throw const ApiException(
+        statusCode: 408,
+        message: 'Connection timed out. Please check your connection and try again.',
+      );
     } catch (e) {
       stopwatch.stop();
-      final msg = 'Network error: $e';
       debugPrint(
-        '❌ REQUEST ERROR | $request | ${stopwatch.elapsedMilliseconds}ms | $msg',
+        '❌ REQUEST ERROR | $request | uri=$url | baseUrl=${ApiEndpoints.baseUrl} | ${stopwatch.elapsedMilliseconds}ms | $e',
       );
-      throw ApiException(
-          statusCode: 0,
-          message: 'Cannot connect to server (${ApiEndpoints.baseUrl}). $e');
+      throw const ApiException(
+        statusCode: 0,
+        message: 'Unable to connect to the server. Please check your connection and try again.',
+      );
     }
 
     stopwatch.stop();
     final parsed = _decodeBody(response.body);
     final description = _describeResponse(response.statusCode, parsed);
-
     final status = '${response.statusCode} ${_statusText(response.statusCode)}';
+
     if (response.statusCode >= 200 && response.statusCode < 400) {
       debugPrint(
         '✅ REQUEST SUCCESS | $request | $status | ${stopwatch.elapsedMilliseconds}ms | $description',
@@ -129,8 +127,7 @@ class ApiClient {
         _isTokenExpired(parsed)) {
       final refreshed = await _tryRefreshTokens();
       if (refreshed) {
-        return _send(method, url,
-            body: body, auth: auth, allowRefreshRetry: false);
+        return _send(method, url, body: body, auth: auth, allowRefreshRetry: false);
       }
     }
 
@@ -150,14 +147,21 @@ class ApiClient {
       );
       if (data is Map && data['tokens'] is Map) {
         final tokens = data['tokens'] as Map;
-        setTokens(
-          accessToken: tokens['accessToken']?.toString(),
-          refreshToken: tokens['refreshToken']?.toString(),
-        );
-        return true;
+        final nextAccess = tokens['accessToken']?.toString();
+        final nextRefresh = tokens['refreshToken']?.toString();
+        if (nextAccess != null && nextRefresh != null) {
+          setTokens(accessToken: nextAccess, refreshToken: nextRefresh);
+          if (onTokensRefreshed != null) {
+            await onTokensRefreshed!(nextAccess, nextRefresh);
+          }
+          return true;
+        }
       }
     } catch (_) {
       clearTokens();
+      if (onSessionInvalidated != null) {
+        await onSessionInvalidated!();
+      }
     }
     return false;
   }
@@ -241,8 +245,7 @@ class ApiClient {
     }
   }
 
-  static dynamic _handleResponse(
-      int statusCode, dynamic body, String description) {
+  static dynamic _handleResponse(int statusCode, dynamic body, String description) {
     if (statusCode >= 200 && statusCode < 300) {
       if (body is Map<String, dynamic> && body.containsKey('data')) {
         if (body.containsKey('meta')) {

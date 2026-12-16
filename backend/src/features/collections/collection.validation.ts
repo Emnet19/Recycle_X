@@ -39,9 +39,11 @@ export const createPickupSchema = z
 export const listPickupsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
+  type: z.nativeEnum(PickupType).optional(),
   status: z.nativeEnum(PickupStatus).optional(),
   category: z.nativeEnum(WasteCategory).optional(),
   subcity: z.string().trim().max(120).optional(),
+  search: z.string().trim().max(120).optional(),
   customerId: objectIdSchema.optional(),
   collectorId: objectIdSchema.optional(),
 });

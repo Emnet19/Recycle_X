@@ -1,9 +1,13 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../../components/app_ui.dart';
+import '../../../../components/role_bottom_nav.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/app_strings.dart';
+import '../../../../core/routing/app_router.dart';
 import '../../../auth/providers/auth_provider.dart';
-import '../../services/company_service.dart';
 import '../../../collection/models/pickup_model.dart';
+import '../../services/company_service.dart';
 
 class CompanyHomePage extends StatefulWidget {
   const CompanyHomePage({super.key});
@@ -25,9 +29,15 @@ class _CompanyHomePageState extends State<CompanyHomePage> {
   }
 
   Future<void> _load() async {
-    setState(() { _loading = true; _error = null; });
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
-      final results = await Future.wait([CompanyService.getProfile(), CompanyService.collections()]);
+      final results = await Future.wait([
+        CompanyService.getProfile(),
+        CompanyService.collections(),
+      ]);
       if (!mounted) return;
       setState(() {
         _profile = results[0] as Map<String, dynamic>;
@@ -35,7 +45,7 @@ class _CompanyHomePageState extends State<CompanyHomePage> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString().replaceFirst('ApiException(', '').replaceFirst(')', ''));
+      setState(() => _error = friendlyApiError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -43,65 +53,183 @@ class _CompanyHomePageState extends State<CompanyHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final name = context.watch<AuthProvider>().appUser?.displayName ?? 'Company';
-    final companyName = _profile?['companyName']?.toString() ?? name;
+    final authUser = context.watch<AuthProvider>().appUser;
+    final companyName =
+        _profile?['companyName']?.toString() ?? authUser?.companyName ?? authUser?.displayName ?? 'Company';
+    final status = _profile?['status']?.toString() ?? authUser?.status ?? 'ACTIVE';
+
+    final inTransit = _collections
+        .where((c) => const ['ASSIGNED', 'ACCEPTED', 'IN_PROGRESS'].contains(c.status))
+        .length;
+    final completed = _collections.where((c) => c.status == 'COMPLETED').toList();
+    final totalKg = completed.fold<double>(
+      0,
+      (sum, c) => sum + (c.actualWeightKg ?? c.estimatedWeightKg ?? 0),
+    );
+
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(backgroundColor: AppColors.surface, elevation: 0, title: const Text('Company', style: TextStyle(color: AppColors.companyRole, fontWeight: FontWeight.bold)),
-        actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh, color: AppColors.companyRole))]),
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Company Dashboard',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            Text(companyName, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: _load,
+            icon: const Icon(Icons.refresh_rounded, color: AppColors.textSecondary),
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
           children: [
-            Text('Welcome, $companyName', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-            const SizedBox(height: 6),
-            Text(_profile?['email']?.toString() ?? '', style: const TextStyle(color: AppColors.textSecondary)),
-            const SizedBox(height: 14),
-            if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-            if (_error != null) _card(Text(_error!, style: const TextStyle(color: Colors.red))),
-            if (!_loading && _error == null) ...[
-              _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Company Profile (Day 2)', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-                const SizedBox(height: 8),
-                _row('Company', _profile?['companyName']?.toString() ?? '-'),
-                _row('Contact', _profile?['fullName']?.toString() ?? '-'),
-                _row('Phone', _profile?['phoneNumber']?.toString() ?? '-'),
-                _row('Registration', _profile?['registrationNumber']?.toString() ?? '-'),
-                _row('Zone', _profile?['zoneOrSubcity']?.toString() ?? '-'),
-              ])),
-              const SizedBox(height: 16),
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                const Text('Assigned Collection Records', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-                Text('${_collections.length}', style: const TextStyle(color: AppColors.textSecondary)),
-              ]),
-              const SizedBox(height: 8),
+            if (_loading)
+              const LoadingStateView(message: 'Loading company overview...')
+            else if (_error != null)
+              ErrorStateView(message: _error!, onRetry: _load)
+            else ...[
+              SectionCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: AppColors.companyRole.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(Icons.business_rounded, color: AppColors.companyRole),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                companyName,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                _profile?['email']?.toString() ?? authUser?.email ?? '-',
+                                style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        StatusBadge(label: status),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    const Divider(),
+                    const SizedBox(height: 10),
+                    _infoLine('Registration No.', _profile?['registrationNumber']?.toString() ?? '-'),
+                    _infoLine('Contact Person', _profile?['fullName']?.toString() ?? '-'),
+                    _infoLine('Phone', _profile?['phoneNumber']?.toString() ?? '-'),
+                    _infoLine('Operating Zone', _profile?['zoneOrSubcity']?.toString() ?? '-'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: MetricTile(
+                      label: 'In Pipeline',
+                      value: '$inTransit',
+                      accent: AppColors.info,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: MetricTile(
+                      label: 'Completed',
+                      value: '${completed.length}',
+                      accent: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: MetricTile(
+                      label: 'Recovered (kg)',
+                      value: totalKg.toStringAsFixed(0),
+                      accent: AppColors.companyRole,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              SectionHeader(
+                title: 'Recent Collection Records',
+                subtitle: 'Records assigned to your facility',
+                trailing: TextButton(
+                  onPressed: () =>
+                      Navigator.pushReplacementNamed(context, Routes.companyCollections),
+                  child: const Text('View all'),
+                ),
+              ),
+              const SizedBox(height: 10),
               if (_collections.isEmpty)
-                _card(const Text('No collection records linked to this company yet.', style: TextStyle(color: AppColors.textSecondary)))
+                const EmptyStateView(
+                  icon: Icons.inventory_2_outlined,
+                  title: 'No linked collections yet',
+                  subtitle:
+                      'Collection records consigned to your company by dispatch will appear here.',
+                )
               else
-                ..._collections.map((c) => Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.border)),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [Expanded(child: Text(c.categoryLabel.isEmpty ? 'Collection' : c.categoryLabel, style: const TextStyle(fontWeight: FontWeight.w700))), _statusChip(c.status)]),
-                    const SizedBox(height: 6),
-                    Text(c.addressLabel, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
-                    Text('Customer: ${c.customerName ?? '-'}', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                    Text('Collector: ${c.collectorName ?? '-'}', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                    if (c.actualWeightKg != null) Text('Actual weight: ${c.actualWeightKg} kg', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                  ]),
-                )),
+                ..._collections.take(4).map(
+                      (c) => PickupSummaryCard(
+                        pickup: c,
+                        showCustomerInfo: true,
+                        showCollectorInfo: true,
+                      ),
+                    ),
             ],
-            const SizedBox(height: 16),
-            ElevatedButton(onPressed: () => Navigator.pushNamed(context, '/profile'), style: ElevatedButton.styleFrom(backgroundColor: AppColors.buttonGreen, foregroundColor: AppColors.buttonText, elevation: 0), child: const Text('Open Profile', style: TextStyle(fontWeight: FontWeight.w700))),
           ],
         ),
+      ),
+      bottomNavigationBar: const RoleBottomNav(
+        currentIndex: 0,
+        roleOverride: AppStrings.roleCompany,
       ),
     );
   }
 
-  Widget _card(Widget child) => Container(width: double.infinity, padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.border)), child: child);
-  Widget _row(String k, String v) => Padding(padding: const EdgeInsets.only(bottom: 4), child: Row(children: [SizedBox(width: 100, child: Text(k, style: const TextStyle(color: AppColors.textSecondary, fontSize: 13))), Expanded(child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600)))]));
-  Widget _statusChip(String status) { Color bg = const Color(0xFFE2E8F0); Color fg = const Color(0xFF334155); if (status == 'COMPLETED') { bg = const Color(0xFFDCFCE7); fg = const Color(0xFF166534); } else if (status == 'PENDING') { bg = const Color(0xFFFEF9C3); fg = const Color(0xFF854D0E); } return Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)), child: Text(status, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg))); }
+  Widget _infoLine(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(label, style: const TextStyle(fontSize: 13, color: AppColors.textMuted)),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

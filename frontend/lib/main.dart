@@ -5,9 +5,13 @@ import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/providers/auth_provider.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  debugPrint('[HTTP] Backend Base URL: ${ApiEndpoints.baseUrl}');
+  await ApiEndpoints.initialize();
+  debugPrint(
+    '[HTTP] Backend Base URL: ${ApiEndpoints.baseUrl} '
+    '(androidEmulator=${ApiEndpoints.isAndroidEmulator})',
+  );
   runApp(const RecycleXApp());
 }
 

@@ -149,6 +149,30 @@ export class UserService {
     };
   }
 
+  async getStats(): Promise<{
+    totalUsers: number;
+    byRole: Record<UserRole, number>;
+    byStatus: Record<AccountStatus, number>;
+  }> {
+    const [totalUsers, roleEntries, statusEntries] = await Promise.all([
+      UserModel.countDocuments(),
+      Promise.all(
+        Object.values(UserRole).map(async (role) => [role, await UserModel.countDocuments({ role })] as const)
+      ),
+      Promise.all(
+        Object.values(AccountStatus).map(
+          async (status) => [status, await UserModel.countDocuments({ status })] as const
+        )
+      ),
+    ]);
+
+    return {
+      totalUsers,
+      byRole: Object.fromEntries(roleEntries) as Record<UserRole, number>,
+      byStatus: Object.fromEntries(statusEntries) as Record<AccountStatus, number>,
+    };
+  }
+
   async approveAccount(
     userId: string,
     reviewerId: string,

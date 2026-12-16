@@ -1,6 +1,7 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../../components/customer_bottom_nav.dart';
+import '../../../../components/app_ui.dart';
+import '../../../../components/role_bottom_nav.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/routing/app_router.dart';
@@ -14,65 +15,191 @@ class ProfilePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final user = auth.appUser;
-    final name = user?.displayName ?? '-';
+    final name = user?.displayName?.trim().isNotEmpty == true ? user!.displayName! : 'User';
     final email = user?.email ?? '-';
     final phone = user?.phoneNumber ?? '-';
     final role = user?.role ?? '-';
-    final zone = user?.zoneOrOrganization;
+    final status = user?.status ?? 'ACTIVE';
+    final zone = user?.zoneOrSubcity;
+    final companyName = user?.companyName;
+    final regNumber = user?.registrationNumber;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF9FBFA),
-      bottomNavigationBar: (user?.role == AppStrings.roleKebeleCollector || user?.role == AppStrings.roleCommunityCollector) ? null : const CustomerBottomNav(currentIndex: 3),
-      body: SingleChildScrollView(
-        child: Column(children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.only(top: 48, bottom: 28, left: 20, right: 20),
-            decoration: const BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.only(bottomLeft: Radius.circular(32), bottomRight: Radius.circular(32))),
-            child: Column(children: [
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                IconButton(icon: const Icon(Icons.chevron_left, color: Colors.white, size: 28), onPressed: () {
-                  if (Navigator.canPop(context)) { Navigator.pop(context); } else { Navigator.pushReplacementNamed(context, user != null ? AppRouter.homeRouteForRole(user.role) : '/login'); }
-                }),
-                const Text('Profile', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
-                IconButton(icon: const Icon(Icons.edit, color: Colors.white, size: 22), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EditProfilePage()))),
-              ]),
-              const SizedBox(height: 12),
-              CircleAvatar(radius: 46, backgroundColor: const Color(0xFFC8E6C9), child: Text((name.isNotEmpty && name != '-') ? name[0].toUpperCase() : 'U', style: const TextStyle(fontSize: 34, color: AppColors.greenText, fontWeight: FontWeight.bold))),
-              const SizedBox(height: 12),
-              Text(name, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 2),
-              Text(email, style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 13)),
-            ]),
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: const Text('Profile'),
+        actions: [
+          IconButton(
+            tooltip: 'Edit Profile',
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const EditProfilePage()),
+              );
+            },
+            icon: const Icon(Icons.edit_outlined, color: AppColors.textSecondary),
           ),
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _card([
-                _row('Role', role),
-                const Divider(height: 1),
-                _row('Phone', phone),
-                if (zone != null && zone.isNotEmpty) ...[const Divider(height: 1), _row('Zone / Org', zone)],
-                const Divider(height: 1),
-                _row('Backend', 'Connected (Day 2 integrated)'),
-              ]),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity, height: 48,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(backgroundColor: Colors.white, side: const BorderSide(color: Color(0xFFFFCDD2)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24))),
-                  onPressed: () async { await auth.signOut(); if (context.mounted) Navigator.pushReplacementNamed(context, '/login'); },
-                  icon: const Icon(Icons.logout, color: Color(0xFFEF4444), size: 18),
-                  label: const Text('Logout', style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.w700)),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () => auth.refreshProfile(),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          children: [
+            SectionCard(
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 28,
+                    backgroundColor: AppColors.primaryTint,
+                    child: Text(
+                      name.isNotEmpty ? name[0].toUpperCase() : 'U',
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          email,
+                          style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            StatusBadge(label: _roleLabel(role), colorOverride: AppColors.primary),
+                            StatusBadge(label: status),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            SectionCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  _infoRow('Account Role', _roleLabel(role)),
+                  const Divider(),
+                  _infoRow('Phone Number', phone),
+                  if (zone != null && zone.isNotEmpty) ...[
+                    const Divider(),
+                    _infoRow(
+                      role == AppStrings.roleCompany ? 'Operating Zone' : 'Service Area / Subcity',
+                      zone,
+                    ),
+                  ],
+                  if (companyName != null && companyName.isNotEmpty) ...[
+                    const Divider(),
+                    _infoRow('Company Name', companyName),
+                  ],
+                  if (regNumber != null && regNumber.isNotEmpty) ...[
+                    const Divider(),
+                    _infoRow('Registration No.', regNumber),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const EditProfilePage()),
+                ),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: const Text('Edit Profile Details'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final confirm = await showConfirmDialog(
+                    context,
+                    title: 'Sign Out',
+                    message: 'Are you sure you want to end your current session?',
+                    confirmLabel: 'Sign Out',
+                    destructive: true,
+                  );
+                  if (!confirm || !context.mounted) return;
+                  await auth.signOut();
+                  if (context.mounted) {
+                    Navigator.pushNamedAndRemoveUntil(context, Routes.login, (_) => false);
+                  }
+                },
+                icon: const Icon(Icons.logout_rounded, size: 18, color: AppColors.error),
+                label: const Text('Sign Out', style: TextStyle(color: AppColors.error)),
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(color: AppColors.error.withValues(alpha: 0.4)),
                 ),
               ),
-            ]),
-          ),
-        ]),
+            ),
+          ],
+        ),
       ),
+      bottomNavigationBar: const RoleBottomNav(currentIndex: 2),
     );
   }
 
-  static Widget _card(List<Widget> children) => Container(decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFF1F5F9))), child: Column(children: children));
-  static Widget _row(String label, String value) => Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), child: Row(children: [SizedBox(width: 90, child: Text(label, style: const TextStyle(color: Color(0xFF64748B), fontSize: 13))), Expanded(child: Text(value, style: const TextStyle(color: Color(0xFF1E293B), fontSize: 14, fontWeight: FontWeight.w600)))]));
+  static String _roleLabel(String role) {
+    switch (role) {
+      case AppStrings.roleCustomer:
+        return 'Customer';
+      case AppStrings.roleKebeleCollector:
+        return 'Kebele Collector';
+      case AppStrings.roleCommunityCollector:
+        return 'Community Collector';
+      case AppStrings.roleCompany:
+        return 'Company';
+      default:
+        return role.replaceAll('_', ' ');
+    }
+  }
+
+  static Widget _infoRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 130,
+            child: Text(label, style: const TextStyle(fontSize: 13, color: AppColors.textMuted)),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

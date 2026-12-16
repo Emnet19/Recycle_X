@@ -21,6 +21,12 @@ router.patch('/profile', authenticate, validate({ body: updateProfileSchema }), 
 
 // Admin-only user management & approval routes
 router.get(
+  '/stats',
+  authenticate,
+  authorizePermissions(Permission.USERS_READ_ALL),
+  userController.getStats
+);
+router.get(
   '/pending',
   authenticate,
   authorizePermissions(Permission.USERS_READ_ALL),

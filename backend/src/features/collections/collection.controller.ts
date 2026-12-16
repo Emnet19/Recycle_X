@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { collectionService, ListPickupsOptions } from './collection.service';
-import { PickupStatus, WasteCategory } from './collection.model';
+import { PickupStatus, PickupType, WasteCategory } from './collection.model';
 import { ApiResponse } from '../../shared/utils/api-response';
 
 function extractListOptions(req: Request): ListPickupsOptions {
@@ -8,9 +8,11 @@ function extractListOptions(req: Request): ListPickupsOptions {
   return {
     page: Number(query.page) || 1,
     limit: Number(query.limit) || 20,
+    type: query.type as PickupType | undefined,
     status: query.status as PickupStatus | undefined,
     category: query.category as WasteCategory | undefined,
     subcity: typeof query.subcity === 'string' ? query.subcity : undefined,
+    search: typeof query.search === 'string' ? query.search : undefined,
     customerId: typeof query.customerId === 'string' ? query.customerId : undefined,
     collectorId: typeof query.collectorId === 'string' ? query.collectorId : undefined,
   };
@@ -121,6 +123,15 @@ export class CollectionController {
     try {
       const result = await collectionService.adminListPickups(extractListOptions(req));
       sendPaginated(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async adminGetStats(_req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const stats = await collectionService.getStats();
+      ApiResponse.success(res, stats);
     } catch (error) {
       next(error);
     }

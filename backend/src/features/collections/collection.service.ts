@@ -32,11 +32,17 @@ export interface CreatePickupDto {
 export interface ListPickupsOptions {
   page: number;
   limit: number;
+  type?: PickupType;
   status?: PickupStatus;
   category?: WasteCategory;
   subcity?: string;
+  search?: string;
   customerId?: string;
   collectorId?: string;
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 export interface PaginatedPickups {
@@ -369,13 +375,49 @@ export class CollectionService {
 
   async adminListPickups(options: ListPickupsOptions): Promise<PaginatedPickups> {
     const filter: Record<string, unknown> = {};
+    if (options.type) filter.type = options.type;
     if (options.status) filter.status = options.status;
     if (options.category) filter.categories = options.category;
     if (options.subcity) filter['address.subcity'] = options.subcity;
     if (options.customerId) filter.customerId = toObjectId(options.customerId);
     if (options.collectorId) filter.assignedCollectorId = toObjectId(options.collectorId);
+    if (options.search && options.search.trim()) {
+      const pattern = new RegExp(escapeRegex(options.search.trim()), 'i');
+      filter.$or = [
+        { 'address.street': pattern },
+        { 'address.subcity': pattern },
+        { 'address.kebele': pattern },
+        { notes: pattern },
+      ];
+    }
 
     return this.runPaginatedQuery(filter, options);
+  }
+
+  async getStats(): Promise<{
+    totalPickups: number;
+    byStatus: Record<PickupStatus, number>;
+    byType: Record<PickupType, number>;
+  }> {
+    const [totalPickups, statusEntries, typeEntries] = await Promise.all([
+      CollectionModel.countDocuments(),
+      Promise.all(
+        Object.values(PickupStatus).map(
+          async (status) => [status, await CollectionModel.countDocuments({ status })] as const
+        )
+      ),
+      Promise.all(
+        Object.values(PickupType).map(
+          async (type) => [type, await CollectionModel.countDocuments({ type })] as const
+        )
+      ),
+    ]);
+
+    return {
+      totalPickups,
+      byStatus: Object.fromEntries(statusEntries) as Record<PickupStatus, number>,
+      byType: Object.fromEntries(typeEntries) as Record<PickupType, number>,
+    };
   }
 
   async adminGetPickup(pickupId: string): Promise<ICollection> {

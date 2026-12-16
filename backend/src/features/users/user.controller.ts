@@ -55,6 +55,15 @@ export class UserController {
     }
   }
 
+  async getStats(_req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const stats = await userService.getStats();
+      ApiResponse.success(res, stats);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getUserDetail(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const user = await userService.getUserById(req.params.id);

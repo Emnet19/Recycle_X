@@ -1,10 +1,12 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/app_strings.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/routing/app_router.dart';
 
-/// Login screen (Day 1 backend integrated).
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
@@ -25,11 +27,6 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  void _navigateToRoleHome(String role) {
-    if (!mounted) return;
-    Navigator.pushReplacementNamed(context, AppRouter.homeRouteForRole(role));
-  }
-
   Future<void> _signInWithEmail(AuthProvider auth) async {
     if (!_formKey.currentState!.validate()) return;
     final success = await auth.signInWithEmail(
@@ -37,18 +34,127 @@ class _LoginPageState extends State<LoginPage> {
       password: _passwordController.text,
     );
 
-    if (success && mounted) {
-      _navigateToRoleHome(auth.userRole);
-    } else if (auth.error != null && mounted) {
-      _showError(auth.error!);
+    if (!mounted) return;
+    if (success && auth.userRole != null) {
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        AppRouter.homeRouteForRole(auth.userRole),
+        (_) => false,
+      );
+      return;
+    }
+
+    if (auth.error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(auth.error!), backgroundColor: AppColors.error),
+      );
       auth.clearError();
     }
   }
 
-  void _showError(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: Colors.red.shade700, behavior: SnackBarBehavior.floating),
+  Future<void> _openServerSettingsDialog() async {
+    final controller = TextEditingController(text: ApiEndpoints.baseUrl);
+    String? dialogError;
+    bool checking = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Server Connection', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Emulator uses http://10.0.2.2:5000/api/v1.\n'
+                'Physical phones use http://localhost:5000/api/v1 over USB (adb reverse) '
+                'or http://<PC_LAN_IP>:5000/api/v1 over Wi-Fi.',
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'API Base URL',
+                  hintText: 'http://192.168.x.x:5000/api/v1',
+                ),
+              ),
+              if (dialogError != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  dialogError!,
+                  style: const TextStyle(fontSize: 12, color: AppColors.error),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: checking
+                  ? null
+                  : () async {
+                      await ApiEndpoints.saveRuntimeOverride(null);
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (mounted) setState(() {});
+                    },
+              child: const Text('Reset Default'),
+            ),
+            ElevatedButton(
+              onPressed: checking
+                  ? null
+                  : () async {
+                      setDialogState(() {
+                        checking = true;
+                        dialogError = null;
+                      });
+                      try {
+                        final raw = controller.text.trim().replaceAll(RegExp(r'/+$'), '');
+                        ApiEndpoints.setRuntimeOverride(raw);
+                        await ApiClient.get(ApiEndpoints.health, auth: false);
+                        await ApiEndpoints.saveRuntimeOverride(raw);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          setState(() {});
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Connected to RecycleX backend.'),
+                              backgroundColor: AppColors.primary,
+                            ),
+                          );
+                        }
+                      } on ArgumentError {
+                        setDialogState(() {
+                          checking = false;
+                          dialogError = 'Enter a valid http:// or https:// URL.';
+                        });
+                      } on ApiException catch (e) {
+                        setDialogState(() {
+                          checking = false;
+                          dialogError = e.message;
+                        });
+                      } catch (_) {
+                        setDialogState(() {
+                          checking = false;
+                          dialogError =
+                              'Unable to connect to the server. Please check your connection and try again.';
+                        });
+                      }
+                    },
+              child: checking
+                  ? const SizedBox(
+                      height: 16,
+                      width: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Test & Save'),
+            ),
+          ],
+        ),
+      ),
     );
+    controller.dispose();
   }
 
   @override
@@ -56,92 +162,179 @@ class _LoginPageState extends State<LoginPage> {
     final auth = context.watch<AuthProvider>();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFFBFDFB),
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const SizedBox(height: 10),
-                  const Text('RecycleX', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: AppColors.primary, letterSpacing: -0.5)),
-                  const SizedBox(height: 6),
-                  const Text('Recycle for a better planet', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Color(0xFF557062))),
-                  const SizedBox(height: 28),
-                  Container(
-                    constraints: const BoxConstraints(maxWidth: 400),
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 26),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 24, offset: const Offset(0, 8))],
-                      border: Border.all(color: const Color(0xFFF1F5F2)),
-                    ),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('Email', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
-                      const SizedBox(height: 8),
-                      TextFormField(
-                        controller: _emailController,
-                        keyboardType: TextInputType.emailAddress,
-                        style: const TextStyle(fontSize: 14, color: Color(0xFF1E293B)),
-                        decoration: _inputDecoration('Enter your email'),
-                        validator: (v) => (v == null || !v.contains('@')) ? 'Enter a valid email' : null,
-                      ),
-                      const SizedBox(height: 18),
-                      const Text('Password', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
-                      const SizedBox(height: 8),
-                      TextFormField(
-                        controller: _passwordController,
-                        obscureText: _obscurePassword,
-                        style: const TextStyle(fontSize: 14, color: Color(0xFF1E293B)),
-                        decoration: _inputDecoration('Enter your password').copyWith(
-                          suffixIcon: IconButton(
-                            icon: Icon(_obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined, color: AppColors.primary, size: 20),
-                            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryTint,
+                            borderRadius: BorderRadius.circular(10),
                           ),
+                          child: const Icon(Icons.recycling_rounded, color: AppColors.primary, size: 26),
                         ),
-                        validator: (v) => (v == null || v.isEmpty) ? 'Password is required' : null,
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      AppStrings.appName,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                        letterSpacing: -0.5,
                       ),
-                      const SizedBox(height: 22),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: ElevatedButton(
-                          onPressed: auth.loading ? null : () => _signInWithEmail(auth),
-                          style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
-                          child: auth.loading
-                              ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                              : const Text('Log In', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white)),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Sign in to continue to your workspace',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 24),
+                    Container(
+                      padding: const EdgeInsets.all(22),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Email',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          TextFormField(
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            decoration: const InputDecoration(hintText: 'you@example.com'),
+                            validator: (v) {
+                              final email = v?.trim() ?? '';
+                              return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)
+                                  ? null
+                                  : 'Enter a valid email address';
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          const Text(
+                            'Password',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          TextFormField(
+                            controller: _passwordController,
+                            obscureText: _obscurePassword,
+                            textInputAction: TextInputAction.done,
+                            onFieldSubmitted: (_) => auth.loading ? null : _signInWithEmail(auth),
+                            decoration: InputDecoration(
+                              hintText: 'Enter your password',
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  _obscurePassword
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                  color: AppColors.textMuted,
+                                  size: 20,
+                                ),
+                                onPressed: () =>
+                                    setState(() => _obscurePassword = !_obscurePassword),
+                              ),
+                            ),
+                            validator: (v) =>
+                                (v == null || v.isEmpty) ? 'Password is required' : null,
+                          ),
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: () =>
+                                  Navigator.pushNamed(context, Routes.forgotPassword),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                              ),
+                              child: const Text(
+                                AppStrings.forgotPassword,
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              onPressed: auth.loading ? null : () => _signInWithEmail(auth),
+                              child: auth.loading
+                                  ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Text(AppStrings.login),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton(
+                              onPressed: auth.loading
+                                  ? null
+                                  : () => Navigator.pushNamed(context, Routes.register),
+                              child: const Text('Create New Account'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Collectors and companies require administrator approval before first sign-in. '
+                      'Administrators sign in via the web portal.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.4),
+                    ),
+                    const SizedBox(height: 8),
+                    Center(
+                      child: TextButton.icon(
+                        onPressed: _openServerSettingsDialog,
+                        icon: const Icon(Icons.dns_outlined, size: 15, color: AppColors.textMuted),
+                        label: Text(
+                          'Server: ${Uri.tryParse(ApiEndpoints.baseUrl)?.authority ?? ApiEndpoints.baseUrl}',
+                          style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      Center(
-                        child: TextButton(
-                          onPressed: () => Navigator.pushNamed(context, Routes.forgotPassword),
-                          child: const Text('Forgot Password?', style: TextStyle(color: AppColors.primary, fontSize: 13, fontWeight: FontWeight.w600)),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE8F5E9), foregroundColor: AppColors.primary, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
-                          onPressed: () => Navigator.pushNamed(context, Routes.register),
-                          child: const Text('Create New Account', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.primary)),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'Use a backend-registered account. Collector/company accounts require admin approval before login.',
-                        style: TextStyle(fontSize: 11, color: Color(0xFF64748B), height: 1.3),
-                      ),
-                    ]),
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -149,18 +342,4 @@ class _LoginPageState extends State<LoginPage> {
       ),
     );
   }
-
-  InputDecoration _inputDecoration(String hint) {
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppColors.primary, width: 1.5)),
-      errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Colors.red)),
-      focusedErrorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Colors.red, width: 1.5)),
-    );
-  }
 }
-
-

@@ -1,8 +1,11 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../../components/app_ui.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/app_strings.dart';
 import '../../../auth/providers/auth_provider.dart';
 import '../../../auth/services/auth_service.dart';
+import '../../../company/services/company_service.dart';
 
 class EditProfilePage extends StatefulWidget {
   const EditProfilePage({super.key});
@@ -15,6 +18,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _zoneController = TextEditingController();
+  final _companyController = TextEditingController();
+  final _regNumberController = TextEditingController();
   bool _saving = false;
   bool _loaded = false;
 
@@ -23,6 +28,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
     _nameController.dispose();
     _phoneController.dispose();
     _zoneController.dispose();
+    _companyController.dispose();
+    _regNumberController.dispose();
     super.dispose();
   }
 
@@ -31,31 +38,59 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final u = auth.appUser;
     _nameController.text = u?.displayName ?? '';
     _phoneController.text = u?.phoneNumber ?? '';
-    _zoneController.text = u?.zoneOrOrganization ?? '';
+    _zoneController.text = u?.zoneOrSubcity ?? '';
+    _companyController.text = u?.companyName ?? '';
+    _regNumberController.text = u?.registrationNumber ?? '';
     _loaded = true;
   }
 
   Future<void> _save(AuthProvider auth) async {
     final name = _nameController.text.trim();
     final phone = _phoneController.text.trim().replaceAll(RegExp(r'[\s()-]'), '');
-    if (name.length < 2) { _msg('Please enter your full name', error: true); return; }
-    if (!RegExp(r'^\+?[0-9]{9,15}$').hasMatch(phone)) { _msg('Enter a valid phone number', error: true); return; }
+    if (name.length < 2) {
+      _msg('Please enter your full name (min 2 characters).', error: true);
+      return;
+    }
+    if (!RegExp(r'^\+?[0-9]{9,15}$').hasMatch(phone)) {
+      _msg('Enter a valid phone number.', error: true);
+      return;
+    }
+
     setState(() => _saving = true);
     try {
-      await AuthService.updateProfile(fullName: name, phoneNumber: phone, zoneOrSubcity: _zoneController.text.trim().isEmpty ? null : _zoneController.text.trim());
+      final zone = _zoneController.text.trim().isEmpty ? null : _zoneController.text.trim();
+      if (auth.userRole == AppStrings.roleCompany) {
+        await CompanyService.updateProfile(
+          fullName: name,
+          phoneNumber: phone,
+          zoneOrSubcity: zone,
+          companyName:
+              _companyController.text.trim().isEmpty ? null : _companyController.text.trim(),
+          registrationNumber:
+              _regNumberController.text.trim().isEmpty ? null : _regNumberController.text.trim(),
+        );
+      } else {
+        await AuthService.updateProfile(
+          fullName: name,
+          phoneNumber: phone,
+          zoneOrSubcity: zone,
+        );
+      }
       await auth.refreshProfile();
       if (!mounted) return;
-      _msg('Profile updated successfully');
+      _msg('Profile updated successfully.');
       Navigator.pop(context, true);
     } catch (e) {
-      _msg(e.toString().replaceAll('Exception: ', ''), error: true);
+      if (mounted) _msg(friendlyApiError(e), error: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
   void _msg(String t, {bool error = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t), backgroundColor: error ? Colors.red : AppColors.greenText));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(t), backgroundColor: error ? AppColors.error : AppColors.primary),
+    );
   }
 
   @override
@@ -63,45 +98,74 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final auth = context.watch<AuthProvider>();
     _loadFromUser(auth);
     final email = auth.appUser?.email ?? '';
-    final dn = auth.appUser?.displayName ?? '';
-    final initial = dn.isNotEmpty ? dn[0].toUpperCase() : 'U';
+    final isCompany = auth.userRole == AppStrings.roleCompany;
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Edit Profile', style: TextStyle(color: AppColors.greenText, fontWeight: FontWeight.bold)),
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.greenText,
-        elevation: 0,
-        leading: IconButton(icon: const Icon(Icons.arrow_back, color: AppColors.greenText), onPressed: () => Navigator.pop(context)),
-      ),
+      appBar: AppBar(title: const Text('Edit Profile')),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(children: [
-          CircleAvatar(radius: 46, backgroundColor: AppColors.primaryTint, child: Text(initial, style: const TextStyle(fontSize: 34, color: AppColors.greenText, fontWeight: FontWeight.bold))),
-          const SizedBox(height: 24),
-          _field(_nameController, 'Full Name', Icons.person_outline),
-          const SizedBox(height: 14),
-          TextFormField(initialValue: email, readOnly: true, decoration: _dec('Email', Icons.email_outlined).copyWith(filled: true, fillColor: Colors.grey[100])),
-          const SizedBox(height: 14),
-          _field(_phoneController, 'Phone Number', Icons.phone_outlined, keyboard: TextInputType.phone),
-          const SizedBox(height: 14),
-          _field(_zoneController, 'Zone / Subcity (optional)', Icons.location_on_outlined),
-          const SizedBox(height: 24),
-          SizedBox(
-            width: double.infinity, height: 52,
-            child: ElevatedButton(
-              onPressed: _saving ? null : () => _save(auth),
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.buttonGreen, foregroundColor: AppColors.buttonText, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), elevation: 0),
-              child: _saving ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.buttonText)) : const Text('Save Changes', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.buttonText)),
-            ),
+        padding: const EdgeInsets.all(16),
+        child: SectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _nameController,
+                decoration: const InputDecoration(labelText: 'Full Name'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                initialValue: email,
+                readOnly: true,
+                decoration: const InputDecoration(
+                  labelText: 'Email (read-only)',
+                  filled: true,
+                  fillColor: AppColors.surfaceDark,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Phone Number'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _zoneController,
+                decoration: InputDecoration(
+                  labelText: isCompany ? 'Operating Zone / Subcity' : 'Service Area / Subcity',
+                ),
+              ),
+              if (isCompany) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _companyController,
+                  decoration: const InputDecoration(labelText: 'Company Name'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _regNumberController,
+                  decoration: const InputDecoration(labelText: 'Registration Number'),
+                ),
+              ],
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _saving ? null : () => _save(auth),
+                  child: _saving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Text('Save Changes'),
+                ),
+              ),
+            ],
           ),
-        ]),
+        ),
       ),
     );
   }
-
-  Widget _field(TextEditingController c, String label, IconData icon, {TextInputType? keyboard}) => TextFormField(controller: c, keyboardType: keyboard, decoration: _dec(label, icon));
-  InputDecoration _dec(String label, IconData icon) => InputDecoration(labelText: label, prefixIcon: Icon(icon, color: AppColors.greenText), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey[400]!)), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.greenText, width: 2)));
 }
-

@@ -1,44 +1,51 @@
-/// All string constants used throughout the app.
-/// API endpoints go in core/network/api_endpoints.dart.
+/// Application copy, role identifiers, and navigation labels.
 class AppStrings {
   AppStrings._();
 
   static const String appName = 'RecycleX';
-  static const String tagline = 'Turning Waste Into Value';
+  static const String tagline = 'Waste Collection & Resource Recovery';
 
-  // Roles
+  // Backend UserRole enum values
   static const String roleCustomer = 'customer';
   static const String roleKebeleCollector = 'kebele_collector';
   static const String roleCommunityCollector = 'community_collector';
-  static const String roleCollector = 'kebele_collector'; // alias for backwards compatibility
+  static const String roleCollector = 'kebele_collector';
   static const String roleCompany = 'company';
   static const String roleAdmin = 'admin';
 
+  static const Set<String> flutterSupportedRoles = {
+    roleCustomer,
+    roleKebeleCollector,
+    roleCommunityCollector,
+    roleCompany,
+  };
+
   // Auth
-  static const String login = 'Log In';
-  static const String signup = 'Sign Up';
-  static const String logout = 'Log Out';
+  static const String login = 'Sign In';
+  static const String signup = 'Create Account';
+  static const String logout = 'Sign Out';
   static const String continueWithGoogle = 'Continue with Google';
   static const String forgotPassword = 'Forgot Password?';
   static const String emailLabel = 'Email';
   static const String passwordLabel = 'Password';
-  static const String orDivider = 'or';
 
-  // Onboarding slides
-  static const String onboarding1Title = 'Make Your Home Cleaner';
+  // Onboarding slides (no Wallet / EcoCoins)
+  static const String onboarding1Title = 'Cleaner Neighborhoods';
   static const String onboarding1Subtitle =
-      'Learn how to sort waste effectively and contribute to a healthier planet, starting from your own space.';
-  static const String onboarding2Title = 'Schedule Your Pickup';
+      'Sort plastic, paper, metal, organic, and electronic waste cleanly from home or business.';
+  static const String onboarding2Title = 'Scheduled Pickups';
   static const String onboarding2Subtitle =
-      'Set your preferred date and time for collection in just a few taps.';
-  static const String onboarding3Title = 'Earn EcoCoins & Save Money';
+      'Request scheduled or emergency waste pickups with verified local collection teams.';
+  static const String onboarding3Title = 'Track Every Collection';
   static const String onboarding3Subtitle =
-      'Recycle your waste with us and get rewarded. Collect EcoCoins and redeem them for exclusive discounts and offers from our eco-friendly partners.';
+      'Follow each request from assignment through completion with full status transparency.';
 
   // Navigation labels
   static const String navHome = 'Home';
-  static const String navSchedule = 'Schedule';
-  static const String navWallet = 'Wallet';
+  static const String navPickups = 'Pickups';
+  static const String navAssignments = 'Assignments';
+  static const String navDashboard = 'Dashboard';
+  static const String navCollections = 'Collections';
   static const String navProfile = 'Profile';
 
   // Common
