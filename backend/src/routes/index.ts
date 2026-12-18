@@ -8,6 +8,7 @@ import { roleRoutes } from '../features/roles/role.routes';
 import { auditRoutes } from '../features/audit/audit.routes';
 import { collectionRoutes } from '../features/collections/collection.routes';
 import { companyRoutes } from '../features/company/company.routes';
+import { notificationRoutes } from '../features/notifications/notification.routes';
 import { swaggerSpec } from '../docs/swagger.config';
 import { authRateLimiter } from '../middleware/rate-limit.middleware';
 
@@ -51,6 +52,7 @@ export function createApiRouter(options: ApiRouterOptions = {}): Router {
   // Wallet / financial modules remain intentionally unmounted (postponed).
   router.use('/collections', collectionRoutes);
   router.use('/company', companyRoutes);
+  router.use('/notifications', notificationRoutes);
 
   return router;
 }

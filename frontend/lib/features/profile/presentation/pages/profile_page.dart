@@ -44,7 +44,7 @@ class ProfilePage extends StatelessWidget {
       body: RefreshIndicator(
         onRefresh: () => auth.refreshProfile(),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          padding: responsivePagePadding(context),
           children: [
             SectionCard(
               child: Row(
@@ -180,26 +180,32 @@ class ProfilePage extends StatelessWidget {
   }
 
   static Widget _infoRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 130,
-            child: Text(label, style: const TextStyle(fontSize: 13, color: AppColors.textMuted)),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final labelWidget = Text(
+          label,
+          style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+        );
+        final valueWidget = Text(
+          value,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textPrimary,
           ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-        ],
-      ),
+        );
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: constraints.maxWidth < 340
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [labelWidget, const SizedBox(height: 4), valueWidget],
+                )
+              : Row(
+                  children: [SizedBox(width: 130, child: labelWidget), Expanded(child: valueWidget)],
+                ),
+        );
+      },
     );
   }
 }

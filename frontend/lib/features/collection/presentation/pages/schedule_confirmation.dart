@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../../../components/app_ui.dart';
 import '../../../../core/constants/app_colors.dart';
 
 class ScheduleConfirmationPage extends StatelessWidget {
@@ -21,157 +23,86 @@ class ScheduleConfirmationPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
+      appBar: AppBar(title: const Text('Request confirmed')),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // Success Icon Badge
-              Container(
-                padding: const EdgeInsets.all(22),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.buttonGreen.withValues(alpha: 0.35),
-                  border: Border.all(color: AppColors.buttonGreen, width: 3),
-                ),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.greenText,
+        child: SingleChildScrollView(
+          padding: responsivePagePadding(context),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Column(
+                children: [
+                  const SizedBox(height: 24),
+                  Container(
+                    width: 72,
+                    height: 72,
+                    decoration: const BoxDecoration(color: AppColors.primaryTint, shape: BoxShape.circle),
+                    child: const Icon(Icons.check_rounded, color: AppColors.primary, size: 40),
                   ),
-                  child: const Icon(
-                    Icons.check_rounded,
-                    size: 48,
-                    color: Colors.white,
+                  const SizedBox(height: 20),
+                  Text('Pickup scheduled', style: Theme.of(context).textTheme.headlineSmall),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Your waste collection request has been received. Keep this summary for your records.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: AppColors.textSecondary, height: 1.45),
                   ),
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
-              // Title
-              const Text(
-                'Pickup Scheduled!',
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.greenText,
-                  letterSpacing: -0.5,
-                ),
-              ),
-
-              const SizedBox(height: 8),
-
-              Text(
-                'Your waste collection request has been confirmed and assigned.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 15,
-                  color: Colors.grey.shade700,
-                  height: 1.4,
-                ),
-              ),
-
-              const SizedBox(height: 32),
-
-              // Details Card
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.grey.shade200),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    if (collectorType != null && collectorType!.isNotEmpty) ...[
-                      detailRow('Collector Assigned', collectorType!, isHighlighted: true),
-                      Divider(color: Colors.grey.shade200, height: 16),
-                    ],
-                    detailRow('Waste Type', wasteType),
-                    Divider(color: Colors.grey.shade200, height: 16),
-                    detailRow('Pickup Date', pickupDate),
-                    Divider(color: Colors.grey.shade200, height: 16),
-                    detailRow('Pickup Time', pickupTime),
-                    Divider(color: Colors.grey.shade200, height: 16),
-                    detailRow('Pickup Address', location),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 36),
-
-              // Back to Home
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.pop(context);
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.buttonGreen,
-                    foregroundColor: AppColors.greenText,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                  const SizedBox(height: 24),
+                  SectionCard(
+                    child: Column(
+                      children: [
+                        if (collectorType != null && collectorType!.isNotEmpty) ...[
+                          _detailRow('Collector', collectorType!, highlighted: true),
+                          const Divider(height: 24),
+                        ],
+                        _detailRow('Waste type', wasteType),
+                        const Divider(height: 24),
+                        _detailRow('Date', pickupDate),
+                        const Divider(height: 24),
+                        _detailRow('Time', pickupTime),
+                        const Divider(height: 24),
+                        _detailRow('Address', location),
+                      ],
                     ),
                   ),
-                  child: const Text(
-                    'Back to Home',
-                    style: TextStyle(
-                      color: AppColors.greenText,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.2,
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.home_outlined, size: 18),
+                      label: const Text('Back to home'),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  static Widget detailRow(String label, String value, {bool isHighlighted = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
+  static Widget _detailRow(String label, String value, {bool highlighted = false}) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 94,
+          child: Text(label, style: const TextStyle(color: AppColors.textMuted, fontSize: 13)),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
             style: TextStyle(
-              color: Colors.grey.shade600,
+              color: highlighted ? AppColors.primary : AppColors.textPrimary,
               fontSize: 14,
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(width: 12),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                color: isHighlighted ? AppColors.greenText : Colors.grey.shade900,
-                fontSize: 14,
-                fontWeight: isHighlighted ? FontWeight.bold : FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

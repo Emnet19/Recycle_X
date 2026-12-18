@@ -228,6 +228,12 @@ vi.mock('../src/features/audit/audit.service', () => ({
   },
 }));
 
+vi.mock('../src/features/notifications/notification.service', () => ({
+  notificationService: {
+    createForUsers: vi.fn(async () => undefined),
+  },
+}));
+
 vi.mock('../src/features/collections/collection.model', () => {
   const PickupType = { SCHEDULED: 'SCHEDULED', EMERGENCY: 'EMERGENCY' };
   const PickupStatus = {

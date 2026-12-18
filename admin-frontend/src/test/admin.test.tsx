@@ -217,10 +217,10 @@ describe('RecycleX Admin Portal', () => {
     await user.type(screen.getByLabelText('Password'), 'AdminPassword123!');
     await user.click(screen.getByRole('button', { name: 'Sign In' }));
 
-    expect(await screen.findByText('Admin Dashboard')).toBeInTheDocument();
+    expect(await screen.findByText('Platform Overview')).toBeInTheDocument();
     expect(await screen.findByText('18')).toBeInTheDocument();
-    expect(screen.getByText('Pending Approvals')).toBeInTheDocument();
-    expect(screen.getByText('Mekonnen Bekele')).toBeInTheDocument();
+    expect(screen.getByText('Review pending approvals')).toBeInTheDocument();
+    expect(screen.getByText('Recent platform activity')).toBeInTheDocument();
   });
 
   it('rejects non-ADMIN roles during login and blocks dashboard access', async () => {
@@ -235,7 +235,7 @@ describe('RecycleX Admin Portal', () => {
     expect(
       await screen.findByText(/Only ADMIN accounts are permitted in this portal/i)
     ).toBeInTheDocument();
-    expect(screen.queryByText('Admin Dashboard')).not.toBeInTheDocument();
+    expect(screen.queryByText('Platform Overview')).not.toBeInTheDocument();
     expect(sessionStorage.getItem('recyclex_admin_session')).toBeNull();
     expect(calls.some((c) => c.url.endsWith('/auth/logout'))).toBe(true);
   });
@@ -250,7 +250,7 @@ describe('RecycleX Admin Portal', () => {
     const user = userEvent.setup();
     renderApp(['/']);
 
-    expect(await screen.findByText('Admin Dashboard')).toBeInTheDocument();
+    expect(await screen.findByText('Platform Overview')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Sign Out/i }));
 
     expect(await screen.findByText('RecycleX Admin Portal')).toBeInTheDocument();

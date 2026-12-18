@@ -3,8 +3,214 @@
 @tailwind utilities;
 
 @layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
   body {
-    @apply bg-slate-50 text-slate-900;
-    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    @apply bg-canvas text-ink antialiased;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 12px;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+}
+
+@layer components {
+  .rx-page {
+    @apply w-full px-4 py-4 sm:px-5;
+  }
+
+  .rx-page-header {
+    @apply mb-4 flex flex-wrap items-start justify-between gap-3;
+  }
+
+  .rx-title {
+    @apply text-[16px] font-semibold leading-tight text-ink;
+  }
+
+  .rx-subtitle {
+    @apply mt-1 text-[11px] text-muted;
+  }
+
+  .rx-card {
+    @apply rounded border border-line bg-white;
+  }
+
+  .rx-panel {
+    @apply rx-card;
+  }
+
+  .rx-panel-header {
+    @apply flex items-center justify-between gap-3 border-b border-line px-3 py-2.5;
+  }
+
+  .rx-panel-title {
+    @apply text-[12px] font-semibold text-ink;
+  }
+
+  .rx-panel-subtitle {
+    @apply mt-0.5 text-[10px] text-muted;
+  }
+
+  .rx-button {
+    @apply inline-flex items-center justify-center gap-1.5 rounded bg-brand px-2.5 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .rx-button-secondary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded border border-line bg-white px-2.5 py-1.5 text-[11px] font-medium text-ink transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .rx-input {
+    @apply h-7 rounded border border-line bg-white px-2 text-[11px] text-ink outline-none placeholder:text-muted focus:border-brand;
+  }
+
+  .rx-select {
+    @apply h-7 rounded border border-line bg-white px-2 text-[11px] text-ink outline-none focus:border-brand;
+  }
+
+  .rx-label {
+    @apply mb-1 block text-[10px] font-medium text-muted;
+  }
+
+  .rx-link {
+    @apply inline-flex items-center gap-1 text-[10px] font-semibold text-brand hover:text-brand-dark;
+  }
+
+  .rx-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .rx-stat-card {
+    @apply rx-card min-h-[104px] px-3 py-2.5;
+  }
+
+  .rx-stat-label {
+    @apply text-[10px] font-medium text-muted;
+  }
+
+  .rx-stat-value {
+    @apply mt-2 text-[24px] font-bold leading-none tracking-tight text-ink;
+  }
+
+  .rx-stat-note {
+    @apply mt-1.5 truncate text-[10px] text-muted;
+  }
+
+  .rx-stat-track {
+    @apply mt-2 h-1 w-full overflow-hidden rounded-full bg-brand-tint;
+  }
+
+  .rx-stat-fill {
+    @apply h-full rounded-full bg-brand;
+  }
+
+  .rx-chart-legend {
+    @apply flex items-center gap-2.5 text-[9px] text-muted;
+  }
+
+  .rx-chart-dot {
+    @apply inline-block h-1.5 w-1.5 rounded-full;
+  }
+
+  .rx-overview-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 10px;
+  }
+
+  .rx-filter-row {
+    @apply mb-3 flex flex-wrap items-end justify-between gap-3;
+  }
+
+  .rx-table-wrap {
+    @apply rx-card overflow-hidden;
+  }
+
+  .rx-table-scroll {
+    @apply overflow-x-auto;
+  }
+
+  .rx-table {
+    @apply w-full border-collapse text-left;
+    min-width: 560px;
+  }
+
+  .rx-table th {
+    @apply border-b border-line bg-[#FBFBFD] px-3 py-2 text-[10px] font-medium uppercase tracking-wide text-muted;
+    white-space: nowrap;
+  }
+
+  .rx-table td {
+    @apply border-b border-line px-3 py-2 align-middle text-[11px] text-ink;
+  }
+
+  .rx-table tbody tr:hover {
+    background-color: #fcfbfe;
+  }
+
+  .rx-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .rx-cell-primary {
+    @apply font-semibold text-ink;
+  }
+
+  .rx-cell-secondary {
+    @apply mt-0.5 truncate text-[10px] text-muted;
+  }
+
+  .rx-badge {
+    @apply inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium;
+  }
+
+  .rx-empty {
+    @apply rx-card px-4 py-8 text-center;
+  }
+
+  .rx-empty-title {
+    @apply text-[12px] font-semibold text-ink;
+  }
+
+  .rx-empty-subtitle {
+    @apply mt-1 text-[10px] text-muted;
+  }
+
+  .rx-form-grid {
+    @apply grid grid-cols-1 gap-3 sm:grid-cols-2;
+  }
+
+  .rx-detail-label {
+    @apply text-[10px] font-medium text-muted;
+  }
+
+  .rx-detail-value {
+    @apply mt-0.5 text-[11px] font-medium text-ink;
+  }
+}
+
+@media (max-width: 700px) {
+  .rx-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rx-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 420px) {
+  .rx-stats-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

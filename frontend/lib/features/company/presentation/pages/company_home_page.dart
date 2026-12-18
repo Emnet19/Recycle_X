@@ -80,6 +80,11 @@ class _CompanyHomePageState extends State<CompanyHomePage> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Notifications',
+            onPressed: () => Navigator.pushNamed(context, Routes.notifications),
+            icon: const Icon(Icons.notifications_none_rounded, color: AppColors.textSecondary),
+          ),
+          IconButton(
             tooltip: 'Refresh',
             onPressed: _load,
             icon: const Icon(Icons.refresh_rounded, color: AppColors.textSecondary),
@@ -89,7 +94,7 @@ class _CompanyHomePageState extends State<CompanyHomePage> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          padding: responsivePagePadding(context),
           children: [
             if (_loading)
               const LoadingStateView(message: 'Loading company overview...')

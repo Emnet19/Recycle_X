@@ -1,11 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
-import 'api_endpoints.dart';
 
-/// Thin HTTP client wrapper for RecycleX backend with terminal status logging
-/// and token-refresh synchronization callbacks.
+import 'package:http/http.dart' as http;
+
+import 'api_endpoints.dart';
+import 'api_logger.dart';
+
+/// Thin HTTP client wrapper for RecycleX backend requests.
+///
+/// Request behavior is intentionally unchanged: the client keeps the existing
+/// token refresh flow while delegating all development diagnostics to
+/// [ApiLogger].
 class ApiClient {
   ApiClient._();
 
@@ -35,21 +40,17 @@ class ApiClient {
         if (auth && _accessToken != null) 'Authorization': 'Bearer $_accessToken',
       };
 
-  static Future<dynamic> get(String url, {bool auth = true}) {
-    return _send('GET', url, auth: auth);
-  }
+  static Future<dynamic> get(String url, {bool auth = true}) =>
+      _send('GET', url, auth: auth);
 
-  static Future<dynamic> post(String url, Map<String, dynamic> body, {bool auth = true}) {
-    return _send('POST', url, body: body, auth: auth);
-  }
+  static Future<dynamic> post(String url, Map<String, dynamic> body, {bool auth = true}) =>
+      _send('POST', url, body: body, auth: auth);
 
-  static Future<dynamic> patch(String url, Map<String, dynamic> body, {bool auth = true}) {
-    return _send('PATCH', url, body: body, auth: auth);
-  }
+  static Future<dynamic> patch(String url, Map<String, dynamic> body, {bool auth = true}) =>
+      _send('PATCH', url, body: body, auth: auth);
 
-  static Future<dynamic> delete(String url, {bool auth = true}) {
-    return _send('DELETE', url, auth: auth);
-  }
+  static Future<dynamic> delete(String url, {bool auth = true}) =>
+      _send('DELETE', url, auth: auth);
 
   static Future<dynamic> _send(
     String method,
@@ -59,24 +60,26 @@ class ApiClient {
     bool allowRefreshRetry = true,
   }) async {
     final stopwatch = Stopwatch()..start();
-    final request = '$method ${_displayUrl(url)}';
-    debugPrint('➡️ REQUEST START | $request');
+    final uri = Uri.parse(url);
+    final headers = _headers(auth: auth);
+    final encodedBody = body == null ? null : jsonEncode(body);
+    ApiLogger.request(method: method, uri: uri, headers: headers, body: body);
 
     late http.Response response;
     try {
-      final uri = Uri.parse(url);
-      final headers = _headers(auth: auth);
-      final encodedBody = body != null ? jsonEncode(body) : null;
-
       switch (method) {
         case 'GET':
           response = await httpClient.get(uri, headers: headers).timeout(_timeout);
           break;
         case 'POST':
-          response = await httpClient.post(uri, headers: headers, body: encodedBody).timeout(_timeout);
+          response = await httpClient
+              .post(uri, headers: headers, body: encodedBody)
+              .timeout(_timeout);
           break;
         case 'PATCH':
-          response = await httpClient.patch(uri, headers: headers, body: encodedBody).timeout(_timeout);
+          response = await httpClient
+              .patch(uri, headers: headers, body: encodedBody)
+              .timeout(_timeout);
           break;
         case 'DELETE':
           response = await httpClient.delete(uri, headers: headers).timeout(_timeout);
@@ -86,17 +89,23 @@ class ApiClient {
       }
     } on TimeoutException {
       stopwatch.stop();
-      debugPrint(
-        '⏱️ REQUEST TIMEOUT | $request | uri=$url | baseUrl=${ApiEndpoints.baseUrl} | ${stopwatch.elapsedMilliseconds}ms',
+      ApiLogger.networkError(
+        method: method,
+        uri: uri,
+        durationMs: stopwatch.elapsedMilliseconds,
+        kind: 'Request timed out after ${_timeout.inSeconds}s',
       );
       throw const ApiException(
         statusCode: 408,
         message: 'Connection timed out. Please check your connection and try again.',
       );
-    } catch (e) {
+    } catch (error) {
       stopwatch.stop();
-      debugPrint(
-        '❌ REQUEST ERROR | $request | uri=$url | baseUrl=${ApiEndpoints.baseUrl} | ${stopwatch.elapsedMilliseconds}ms | $e',
+      ApiLogger.networkError(
+        method: method,
+        uri: uri,
+        durationMs: stopwatch.elapsedMilliseconds,
+        kind: error is UnsupportedError ? error.message.toString() : 'Unable to reach the backend',
       );
       throw const ApiException(
         statusCode: 0,
@@ -107,17 +116,14 @@ class ApiClient {
     stopwatch.stop();
     final parsed = _decodeBody(response.body);
     final description = _describeResponse(response.statusCode, parsed);
-    final status = '${response.statusCode} ${_statusText(response.statusCode)}';
-
-    if (response.statusCode >= 200 && response.statusCode < 400) {
-      debugPrint(
-        '✅ REQUEST SUCCESS | $request | $status | ${stopwatch.elapsedMilliseconds}ms | $description',
-      );
-    } else {
-      debugPrint(
-        '❌ REQUEST FAILED | $request | $status | ${stopwatch.elapsedMilliseconds}ms | $description',
-      );
-    }
+    ApiLogger.response(
+      method: method,
+      uri: uri,
+      statusCode: response.statusCode,
+      statusText: _statusText(response.statusCode),
+      durationMs: stopwatch.elapsedMilliseconds,
+      body: parsed,
+    );
 
     if (response.statusCode == 401 &&
         auth &&
@@ -135,13 +141,13 @@ class ApiClient {
   }
 
   static Future<bool> _tryRefreshTokens() async {
-    final rt = _refreshToken;
-    if (rt == null) return false;
+    final refreshToken = _refreshToken;
+    if (refreshToken == null) return false;
     try {
       final data = await _send(
         'POST',
         ApiEndpoints.refreshToken,
-        body: {'refreshToken': rt},
+        body: {'refreshToken': refreshToken},
         auth: false,
         allowRefreshRetry: false,
       );
@@ -159,16 +165,13 @@ class ApiClient {
       }
     } catch (_) {
       clearTokens();
-      if (onSessionInvalidated != null) {
-        await onSessionInvalidated!();
-      }
+      if (onSessionInvalidated != null) await onSessionInvalidated!();
     }
     return false;
   }
 
-  static bool _isTokenExpired(dynamic parsed) {
-    return parsed is Map && parsed['errorCode'] == 'TOKEN_EXPIRED';
-  }
+  static bool _isTokenExpired(dynamic parsed) =>
+      parsed is Map && parsed['errorCode'] == 'TOKEN_EXPIRED';
 
   static dynamic _decodeBody(String raw) {
     if (raw.isEmpty) return null;
@@ -187,9 +190,9 @@ class ApiClient {
       if (details is List && details.isNotEmpty) {
         detailSummary = details
             .whereType<Map>()
-            .map((d) => d['path'] != null && d['path'].toString().isNotEmpty
-                ? '${d['path']}: ${d['message']}'
-                : '${d['message']}')
+            .map((detail) => detail['path'] != null && detail['path'].toString().isNotEmpty
+                ? '${detail['path']}: ${detail['message']}'
+                : '${detail['message']}')
             .join('; ');
       }
       if (baseMessage != null && baseMessage.isNotEmpty) {
@@ -236,26 +239,14 @@ class ApiClient {
     }
   }
 
-  static String _displayUrl(String url) {
-    try {
-      final uri = Uri.parse(url);
-      return uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
-    } catch (_) {
-      return url;
-    }
-  }
-
   static dynamic _handleResponse(int statusCode, dynamic body, String description) {
     if (statusCode >= 200 && statusCode < 300) {
       if (body is Map<String, dynamic> && body.containsKey('data')) {
-        if (body.containsKey('meta')) {
-          return {'data': body['data'], 'meta': body['meta']};
-        }
+        if (body.containsKey('meta')) return {'data': body['data'], 'meta': body['meta']};
         return body['data'];
       }
       return body;
     }
-
     throw ApiException(statusCode: statusCode, message: description);
   }
 }

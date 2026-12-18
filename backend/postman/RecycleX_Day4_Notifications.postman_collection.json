@@ -1,0 +1,348 @@
+{
+  "info": {
+    "name": "RecycleX - Day 4 Notifications",
+    "description": "Postman collection for the authenticated RecycleX notification inbox, notification preferences, and device-token registration. Set accessToken to an active user's access token before running the requests. Device-token registration prepares the API for future FCM/APNs delivery; it does not send push notifications in Day 4.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api/v1"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "notificationId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "Get all notifications",
+          "request": {
+            "method": "GET",
+            "description": "Returns only notifications belonging to the authenticated user, newest first.",
+            "url": "{{baseUrl}}/notifications"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Notifications request succeeded', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.expect(body.success).to.eql(true);",
+                  "pm.expect(body.data).to.be.an('array');",
+                  "pm.expect(body.meta).to.have.property('total');",
+                  "if (body.data.length > 0) pm.collectionVariables.set('notificationId', body.data[0]._id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get notifications with pagination",
+          "request": {
+            "method": "GET",
+            "description": "Returns page 1 with at most five notifications.",
+            "url": "{{baseUrl}}/notifications?page=1&limit=5"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Paginated notifications request succeeded', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.expect(body.data).to.be.an('array');",
+                  "pm.expect(body.meta).to.include({ page: 1, limit: 5 });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get unread notifications",
+          "request": {
+            "method": "GET",
+            "description": "Returns only unread notifications for the authenticated user.",
+            "url": "{{baseUrl}}/notifications?read=false"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unread notifications request succeeded', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.expect(body.data).to.be.an('array');",
+                  "body.data.forEach((item) => pm.expect(item.read).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get notifications filtered by type",
+          "request": {
+            "method": "GET",
+            "description": "Returns pickup-created notifications. Supported types are PICKUP_CREATED, PICKUP_ASSIGNED, PICKUP_ACCEPTED, PICKUP_IN_PROGRESS, PICKUP_COMPLETED, PICKUP_CANCELLED, and GENERAL.",
+            "url": "{{baseUrl}}/notifications?type=PICKUP_CREATED"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Type-filtered notifications request succeeded', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.expect(body.data).to.be.an('array');",
+                  "body.data.forEach((item) => pm.expect(item.type).to.eql('PICKUP_CREATED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mark one notification as read",
+          "request": {
+            "method": "PATCH",
+            "description": "Marks the notificationId notification as read only when it belongs to the authenticated user. Run Get all notifications first to populate notificationId.",
+            "url": "{{baseUrl}}/notifications/{{notificationId}}/read"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Notification was marked as read', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.expect(body.data.read).to.eql(true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mark all notifications as read",
+          "request": {
+            "method": "PATCH",
+            "description": "Marks all unread notifications belonging to the authenticated user as read and returns updatedCount.",
+            "url": "{{baseUrl}}/notifications/read-all"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('All notifications were marked as read', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.expect(body.data.updatedCount).to.be.a('number');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get unread count",
+          "request": {
+            "method": "GET",
+            "description": "Returns the unread notification count for the authenticated user.",
+            "url": "{{baseUrl}}/notifications/unread-count"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unread count request succeeded', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.expect(body.data.count).to.be.a('number');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Notification Preferences",
+      "item": [
+        {
+          "name": "Get preferences",
+          "request": {
+            "method": "GET",
+            "description": "Returns pickup and promotional notification preferences. New users default to pickupNotifications=true and promotionalNotifications=false.",
+            "url": "{{baseUrl}}/notifications/preferences"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Preferences request succeeded', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.expect(body.data).to.have.property('pickupNotifications');",
+                  "pm.expect(body.data).to.have.property('promotionalNotifications');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update preferences",
+          "request": {
+            "method": "PATCH",
+            "description": "Updates only the authenticated user's allowed notification preference fields.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pickupNotifications\": true,\n  \"promotionalNotifications\": false\n}"
+            },
+            "url": "{{baseUrl}}/notifications/preferences"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Preferences were updated', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.expect(body.data).to.have.property('pickupNotifications');",
+                  "pm.expect(body.data).to.have.property('promotionalNotifications');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject invalid preference update",
+          "request": {
+            "method": "PATCH",
+            "description": "Confirms arbitrary User fields and unknown preference fields cannot be changed through this endpoint.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"admin\",\n  \"pickupNotifications\": false\n}"
+            },
+            "url": "{{baseUrl}}/notifications/preferences"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invalid preferences are rejected', () => pm.response.to.have.status(400));",
+                  "pm.expect(pm.response.json().success).to.eql(false);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Device Tokens",
+      "item": [
+        {
+          "name": "Register device token",
+          "request": {
+            "method": "POST",
+            "description": "Registers an FCM/APNs token for the authenticated user's Android, iOS, or web installation. The API stores the token securely but never returns it. No push provider is configured in Day 4.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"example-device-token-replace-before-running\",\n  \"platform\": \"ANDROID\",\n  \"deviceId\": \"test-android-device\"\n}"
+            },
+            "url": "{{baseUrl}}/notifications/device-token"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Device token was registered', () => pm.response.to.have.status(200));",
+                  "const responseText = pm.response.text();",
+                  "pm.test('Provider token is not exposed', () => pm.expect(responseText).not.to.include('example-device-token-replace-before-running'));",
+                  "const body = pm.response.json();",
+                  "pm.expect(body.data).to.have.property('platform');",
+                  "pm.expect(body.data).to.have.property('active');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject invalid device token",
+          "request": {
+            "method": "POST",
+            "description": "Confirms unsupported platforms and malformed tokens are rejected before storage.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"short\",\n  \"platform\": \"WINDOWS\"\n}"
+            },
+            "url": "{{baseUrl}}/notifications/device-token"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invalid device token is rejected', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -68,6 +68,11 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Notifications',
+            onPressed: () => Navigator.pushNamed(context, Routes.notifications),
+            icon: const Icon(Icons.notifications_none_rounded, color: AppColors.textSecondary),
+          ),
+          IconButton(
             tooltip: 'Refresh',
             onPressed: _loadPickups,
             icon: const Icon(Icons.refresh_rounded, color: AppColors.textSecondary),
@@ -77,7 +82,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       body: RefreshIndicator(
         onRefresh: _loadPickups,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          padding: responsivePagePadding(context),
           children: [
             // Primary call to action
             SectionCard(
@@ -99,30 +104,41 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                     style: TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.4),
                   ),
                   const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final compact = constraints.maxWidth < 360;
+                        final requestButton = ElevatedButton.icon(
                           onPressed: () async {
                             await Navigator.pushNamed(context, Routes.schedulePick);
                             if (mounted) _loadPickups();
                           },
                           icon: const Icon(Icons.add_rounded, size: 18),
                           label: const Text('Request Pickup'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          await Navigator.pushNamed(context, Routes.emergencyPickup);
-                          if (mounted) _loadPickups();
-                        },
-                        icon: const Icon(Icons.warning_amber_rounded,
-                            size: 18, color: AppColors.warning),
-                        label: const Text('Emergency'),
-                      ),
-                    ],
-                  ),
+                        );
+                        final emergencyButton = OutlinedButton.icon(
+                          onPressed: () async {
+                            await Navigator.pushNamed(context, Routes.emergencyPickup);
+                            if (mounted) _loadPickups();
+                          },
+                          icon: const Icon(Icons.warning_amber_rounded,
+                              size: 18, color: AppColors.warning),
+                          label: const Text('Emergency'),
+                        );
+                        if (compact) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [requestButton, const SizedBox(height: 8), emergencyButton],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(child: requestButton),
+                            const SizedBox(width: 10),
+                            Expanded(child: emergencyButton),
+                          ],
+                        );
+                      },
+                    ),
                 ],
               ),
             ),

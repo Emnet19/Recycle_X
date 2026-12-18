@@ -58,8 +58,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
     return Scaffold(
       backgroundColor: AppColors.surface,
       body: SafeArea(
-        child: Column(
-          children: [
+        child: LayoutBuilder(
+          builder: (context, constraints) => Column(
+            children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: SizedBox(
@@ -97,7 +98,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+              padding: EdgeInsets.fromLTRB(24, 8, 24, constraints.maxHeight < 650 ? 12 : 24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -131,6 +132,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
               ),
             ),
           ],
+          ),
         ),
       ),
     );
@@ -155,16 +157,17 @@ class _SlideView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Column(
+    return LayoutBuilder(
+      builder: (context, constraints) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Column(
         children: [
           const SizedBox(height: 12),
-          Text(
-            slide.title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 26,
+            Text(
+              slide.title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+              fontSize: 24,
               fontWeight: FontWeight.w800,
               color: AppColors.textPrimary,
               height: 1.25,
@@ -174,7 +177,10 @@ class _SlideView extends StatelessWidget {
           Expanded(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 220, maxWidth: 240),
+              constraints: BoxConstraints(
+                maxHeight: constraints.maxHeight < 600 ? 150 : 220,
+                maxWidth: constraints.maxWidth < 360 ? 190 : 240,
+              ),
                 child: Image.asset(slide.image, fit: BoxFit.contain),
               ),
             ),
@@ -191,6 +197,7 @@ class _SlideView extends StatelessWidget {
           ),
           const SizedBox(height: 16),
         ],
+        ),
       ),
     );
   }

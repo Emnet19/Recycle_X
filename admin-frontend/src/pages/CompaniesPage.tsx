@@ -59,7 +59,9 @@ export const CompaniesPage: React.FC = () => {
       await adminApi.updateUserStatus(
         company.id,
         next,
-        next === 'SUSPENDED' ? 'Company suspended by administrator' : 'Company reactivated by administrator'
+        next === 'SUSPENDED'
+          ? 'Company suspended by administrator'
+          : 'Company reactivated by administrator'
       );
       showToast(
         next === 'SUSPENDED'
@@ -73,12 +75,15 @@ export const CompaniesPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">Company Management</h1>
-        <p className="text-sm text-slate-500">
-          Review recycling company registrations, verify licenses, and manage active status.
-        </p>
+    <div>
+      <div className="rx-page-header">
+        <div>
+          <h1 className="rx-title">Company Management</h1>
+          <p className="rx-subtitle">
+            Review recycling company registrations, verify licenses, and manage active status.
+          </p>
+        </div>
+        <span className="text-[10px] text-muted">{companies.length} results</span>
       </div>
 
       {error && <ErrorPanel message={error} onRetry={load} />}
@@ -91,68 +96,73 @@ export const CompaniesPage: React.FC = () => {
           subtitle="Company accounts created via registration will appear here for Admin verification."
         />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rx-table-wrap">
+          <div className="rx-table-scroll">
+            <table className="rx-table">
+              <thead>
                 <tr>
-                  <th className="px-4 py-3">Company</th>
-                  <th className="px-4 py-3">Contact</th>
-                  <th className="px-4 py-3">Reg. Number</th>
-                  <th className="px-4 py-3">Created</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  <th>Company</th>
+                  <th>Contact</th>
+                  <th>Reg. Number</th>
+                  <th>Created</th>
+                  <th>Status</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {companies.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-900">
-                        {c.companyName || c.fullName}
+              <tbody>
+                {companies.map((company) => (
+                  <tr key={company.id}>
+                    <td className="max-w-[160px]">
+                      <p
+                        className="truncate rx-cell-primary"
+                        title={company.companyName || company.fullName}
+                      >
+                        {company.companyName || company.fullName}
                       </p>
-                      <p className="text-xs text-slate-500">{c.zoneOrSubcity || '—'}</p>
+                      <p className="truncate rx-cell-secondary" title={company.zoneOrSubcity || ''}>
+                        {company.zoneOrSubcity || '—'}
+                      </p>
                     </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">
-                      <p>{c.fullName}</p>
-                      <p>{c.email}</p>
+                    <td className="max-w-[170px]">
+                      <p className="truncate" title={company.fullName}>
+                        {company.fullName}
+                      </p>
+                      <p className="truncate rx-cell-secondary" title={company.email}>
+                        {company.email}
+                      </p>
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-700">
-                      {c.registrationNumber || '—'}
+                    <td className="font-mono">{company.registrationNumber || '—'}</td>
+                    <td className="whitespace-nowrap text-muted">{formatDate(company.createdAt)}</td>
+                    <td>
+                      <StatusBadge value={company.status} />
                     </td>
-                    <td className="px-4 py-3 text-xs text-slate-500">
-                      {formatDate(c.createdAt)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge value={c.status} />
-                    </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="whitespace-nowrap text-right">
                       <div className="inline-flex gap-1.5">
-                        {c.status === 'PENDING_APPROVAL' && (
+                        {company.status === 'PENDING_APPROVAL' && (
                           <>
                             <button
                               type="button"
-                              onClick={() => handleApprove(c)}
-                              className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                              onClick={() => handleApprove(company)}
+                              className="rx-button px-2 py-1"
                             >
-                              Verify & Approve
+                              Verify &amp; Approve
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleReject(c)}
-                              className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+                              onClick={() => handleReject(company)}
+                              className="rx-button-secondary border-[#F2D2D5] px-2 py-1 text-[#9A3F4C] hover:bg-[#FDECEF]"
                             >
                               Reject
                             </button>
                           </>
                         )}
-                        {(c.status === 'ACTIVE' || c.status === 'SUSPENDED') && (
+                        {(company.status === 'ACTIVE' || company.status === 'SUSPENDED') && (
                           <button
                             type="button"
-                            onClick={() => handleSuspendToggle(c)}
-                            className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                            onClick={() => handleSuspendToggle(company)}
+                            className="rx-button-secondary px-2 py-1"
                           >
-                            {c.status === 'ACTIVE' ? 'Suspend' : 'Reactivate'}
+                            {company.status === 'ACTIVE' ? 'Suspend' : 'Reactivate'}
                           </button>
                         )}
                       </div>

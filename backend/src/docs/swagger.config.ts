@@ -3,10 +3,10 @@ import { Request, Response } from 'express';
 export const swaggerSpec = {
   openapi: '3.0.0',
   info: {
-    title: 'RecycleX API Documentation (Day 1 + Day 2 + Day 3)',
-    version: '1.2.0',
+    title: 'RecycleX API Documentation (Day 1 + Day 2 + Day 3 + Day 4)',
+    version: '1.3.0',
     description:
-      'RecycleX Authentication, RBAC, Account Approval, Password Recovery, Audit Logging, Pickup Requests, Collector Operations, Company Records & Administrative APIs',
+      'RecycleX Authentication, RBAC, Account Approval, Password Recovery, Audit Logging, Pickup Requests, Collector Operations, Company Records, Notifications & Administrative APIs',
   },
   servers: [
     {
@@ -264,6 +264,60 @@ export const swaggerSpec = {
         summary: 'View one own-company collection record (Company)',
         security: [{ bearerAuth: [] }],
         responses: { '200': { description: 'OK' }, '404': { description: 'Not found or not owned by company' } },
+      },
+    },
+    '/notifications': {
+      get: {
+        summary: 'List notifications for the authenticated user',
+        description: 'Paginated, newest first. Filters: page, limit, read, type.',
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'OK' }, '400': { description: 'Validation error' }, '401': { description: 'Authentication required' } },
+      },
+    },
+    '/notifications/unread-count': {
+      get: {
+        summary: 'Get unread notification count for the authenticated user',
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'OK' }, '401': { description: 'Authentication required' } },
+      },
+    },
+    '/notifications/preferences': {
+      get: {
+        summary: 'Get notification preferences for the authenticated user',
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'OK' }, '401': { description: 'Authentication required' } },
+      },
+      patch: {
+        summary: 'Update own notification preferences',
+        description: 'Body: pickupNotifications?, promotionalNotifications?. Unknown fields are rejected.',
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Updated' }, '400': { description: 'Validation error' } },
+      },
+    },
+    '/notifications/device-token': {
+      post: {
+        summary: 'Register a device token for future push delivery',
+        description: 'Body: token, platform (ANDROID|IOS|WEB), deviceId?. Tokens are never returned.',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Registered' },
+          '400': { description: 'Validation error' },
+          '409': { description: 'Token belongs to another account' },
+        },
+      },
+    },
+    '/notifications/read-all': {
+      patch: {
+        summary: 'Mark all of the authenticated user notifications as read',
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Updated' }, '401': { description: 'Authentication required' } },
+      },
+    },
+    '/notifications/{id}/read': {
+      patch: {
+        summary: 'Mark one of the authenticated user notifications as read',
+        security: [{ bearerAuth: [] }],
+        responses: { '200': { description: 'Updated' }, '400': { description: 'Invalid notification ID' }, '404': { description: 'Not found or not owned' } },
       },
     },
     '/roles': {

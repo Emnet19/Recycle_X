@@ -42,25 +42,25 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           <div
             key={t.id}
             role="status"
-            className={`flex items-start gap-2.5 rounded-lg border px-4 py-3 text-sm shadow-lg ${
+            className={`rx-card flex items-start gap-2 px-3 py-2 text-[11px] ${
               t.variant === 'error'
-                ? 'border-red-200 bg-red-50 text-red-900'
-                : 'border-emerald-200 bg-white text-slate-900'
+                ? 'border-[#F2D2D5] bg-[#FDECEF] text-[#8E3D49]'
+                : 'text-ink'
             }`}
           >
             {t.variant === 'error' ? (
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
             ) : (
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
             )}
             <span className="flex-1">{t.message}</span>
             <button
               type="button"
               onClick={() => dismiss(t.id)}
               aria-label="Dismiss notification"
-              className="text-slate-400 hover:text-slate-700"
+              className="text-muted hover:text-ink"
             >
-              <X className="h-4 w-4" />
+              <X className="h-3.5 w-3.5" />
             </button>
           </div>
         ))}

@@ -79,32 +79,31 @@ export const CollectorsPage: React.FC = () => {
       ? communityCollectors
       : [...kebeleCollectors, ...communityCollectors];
 
+  const tabs = [
+    { id: 'all' as const, label: `All (${kebeleCollectors.length + communityCollectors.length})` },
+    { id: 'kebele_collector' as const, label: `Kebele (${kebeleCollectors.length})` },
+    { id: 'community_collector' as const, label: `Community (${communityCollectors.length})` },
+  ];
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <div className="rx-page-header">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Collector Management</h1>
-          <p className="text-sm text-slate-500">
+          <h1 className="rx-title">Collector Management</h1>
+          <p className="rx-subtitle">
             Kebele and Community collector rosters, approval status, and active pickup assignments.
           </p>
         </div>
-
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 text-xs font-semibold">
-          {(
-            [
-              { id: 'all', label: `All (${kebeleCollectors.length + communityCollectors.length})` },
-              { id: 'kebele_collector', label: `Kebele (${kebeleCollectors.length})` },
-              { id: 'community_collector', label: `Community (${communityCollectors.length})` },
-            ] as const
-          ).map((tab) => (
+        <div className="inline-flex rounded border border-line bg-white p-0.5">
+          {tabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setRoleFilter(tab.id)}
-              className={`rounded-md px-3 py-1.5 transition-colors ${
+              className={`rounded px-2 py-1 text-[10px] font-medium transition-colors ${
                 roleFilter === tab.id
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-brand-tint text-brand'
+                  : 'text-muted hover:bg-canvas hover:text-ink'
               }`}
             >
               {tab.label}
@@ -123,51 +122,52 @@ export const CollectorsPage: React.FC = () => {
           subtitle="Registered Kebele and Community Collectors will appear here for approval and dispatch."
         />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rx-table-wrap">
+          <div className="rx-table-scroll">
+            <table className="rx-table">
+              <thead>
                 <tr>
-                  <th className="px-4 py-3">Collector</th>
-                  <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3">Zone / Subcity</th>
-                  <th className="px-4 py-3">Account Status</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  <th>Collector</th>
+                  <th>Type</th>
+                  <th>Zone / Subcity</th>
+                  <th>Account Status</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visibleList.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-900">{c.fullName}</p>
-                      <p className="text-xs text-slate-500">
-                        {c.email} • {c.phoneNumber}
+              <tbody>
+                {visibleList.map((collector) => (
+                  <tr key={collector.id}>
+                    <td className="max-w-[210px]">
+                      <p className="truncate rx-cell-primary" title={collector.fullName}>
+                        {collector.fullName}
+                      </p>
+                      <p
+                        className="truncate rx-cell-secondary"
+                        title={`${collector.email} • ${collector.phoneNumber}`}
+                      >
+                        {collector.email} • {collector.phoneNumber}
                       </p>
                     </td>
-                    <td className="px-4 py-3 text-xs font-medium text-slate-700">
-                      {formatRole(c.role)}
+                    <td>{formatRole(collector.role)}</td>
+                    <td>{collector.zoneOrSubcity || 'Unassigned'}</td>
+                    <td>
+                      <StatusBadge value={collector.status} />
                     </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">
-                      {c.zoneOrSubcity || 'Unassigned'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge value={c.status} />
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex gap-2">
-                        {c.status === 'PENDING_APPROVAL' && (
+                    <td className="whitespace-nowrap text-right">
+                      <div className="inline-flex gap-1.5">
+                        {collector.status === 'PENDING_APPROVAL' && (
                           <button
                             type="button"
-                            onClick={() => handleApprove(c)}
-                            className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                            onClick={() => handleApprove(collector)}
+                            className="rx-button px-2 py-1"
                           >
                             Approve
                           </button>
                         )}
                         <button
                           type="button"
-                          onClick={() => inspectAssignments(c)}
-                          className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                          onClick={() => inspectAssignments(collector)}
+                          className="rx-button-secondary px-2 py-1"
                         >
                           Assignments
                         </button>
@@ -184,28 +184,35 @@ export const CollectorsPage: React.FC = () => {
       <Modal
         open={Boolean(selectedCollector)}
         title={`Assignments — ${selectedCollector?.fullName || ''}`}
-        subtitle={selectedCollector ? `${formatRole(selectedCollector.role)} • ${selectedCollector.zoneOrSubcity || 'No zone'}` : undefined}
+        subtitle={
+          selectedCollector
+            ? `${formatRole(selectedCollector.role)} • ${selectedCollector.zoneOrSubcity || 'No zone'}`
+            : undefined
+        }
         onClose={() => setSelectedCollector(null)}
       >
         {pickupsLoading ? (
           <LoadingPanel label="Loading assigned pickups..." />
         ) : collectorPickups.length === 0 ? (
-          <p className="py-6 text-center text-xs text-slate-500">
+          <p className="py-6 text-center text-[10px] text-muted">
             No pickups are currently assigned to this collector.
           </p>
         ) : (
-          <ul className="divide-y divide-slate-100">
-            {collectorPickups.map((p) => (
-              <li key={p._id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                <div>
-                  <p className="font-semibold text-slate-900">
-                    {p.address.subcity} — {p.categories.join(', ')}
+          <ul className="rx-table">
+            {collectorPickups.map((pickup) => (
+              <li
+                key={pickup._id}
+                className="flex items-center justify-between gap-3 border-b border-line py-2 last:border-b-0"
+              >
+                <div className="min-w-0">
+                  <p className="truncate rx-cell-primary">
+                    {pickup.address.subcity} — {pickup.categories.join(', ')}
                   </p>
-                  <p className="text-xs text-slate-500">
-                    {p.type} • {formatDate(p.scheduledDate)}
+                  <p className="rx-cell-secondary">
+                    {pickup.type} • {formatDate(pickup.scheduledDate)}
                   </p>
                 </div>
-                <StatusBadge value={p.status} />
+                <StatusBadge value={pickup.status} />
               </li>
             ))}
           </ul>

@@ -1,6 +1,9 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+
+import '../../../../components/app_ui.dart';
 import '../../../../core/constants/app_colors.dart';
 
+/// Honest empty state until a notifications endpoint is provided by the API.
 class NotificationsPage extends StatelessWidget {
   const NotificationsPage({super.key});
 
@@ -8,10 +11,16 @@ class NotificationsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Notifications', style: TextStyle(color: AppColors.greenText, fontWeight: FontWeight.bold)), backgroundColor: AppColors.background, foregroundColor: AppColors.greenText, elevation: 0),
-      body: const Padding(
-        padding: EdgeInsets.all(20),
-        child: Text('Notifications are not provided by the Day 1 backend. No mock notifications are shown.', style: TextStyle(color: AppColors.textSecondary, height: 1.4)),
+      appBar: AppBar(title: const Text('Notifications')),
+      body: ListView(
+        padding: responsivePagePadding(context),
+        children: const [
+          EmptyStateView(
+            icon: Icons.notifications_none_rounded,
+            title: 'No notifications yet',
+            subtitle: 'Notifications will appear here when the backend notification service is available.',
+          ),
+        ],
       ),
     );
   }

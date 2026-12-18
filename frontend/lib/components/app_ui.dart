@@ -2,6 +2,248 @@ import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 import '../features/collection/models/pickup_model.dart';
 
+EdgeInsets responsivePagePadding(BuildContext context, {double maxWidth = 760, double bottom = 28}) {
+  final width = MediaQuery.sizeOf(context).width;
+  final horizontal = width > maxWidth ? ((width - maxWidth) / 2) + 16 : 16.0;
+  return EdgeInsets.fromLTRB(horizontal, 16, horizontal, bottom);
+}
+
+/// Keeps content readable on tablets while preserving comfortable phone gutters.
+class ResponsiveContent extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double maxWidth;
+
+  const ResponsiveContent({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.fromLTRB(16, 16, 16, 28),
+    this.maxWidth = 760,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+  }
+}
+
+class BrandMark extends StatelessWidget {
+  final double size;
+  final bool compact;
+
+  const BrandMark({super.key, this.size = 44, this.compact = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: AppColors.primaryTint,
+            borderRadius: BorderRadius.circular(size * .28),
+          ),
+          child: Icon(Icons.recycling_rounded, color: AppColors.primary, size: size * .58),
+        ),
+        if (!compact) ...[
+          const SizedBox(width: 10),
+          const Text(
+            'RecycleX',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 21,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.4,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class AuthShell extends StatelessWidget {
+  final String eyebrow;
+  final String title;
+  final String subtitle;
+  final Widget child;
+  final Widget? footer;
+  final VoidCallback? onBack;
+
+  const AuthShell({
+    super.key,
+    required this.eyebrow,
+    required this.title,
+    required this.subtitle,
+    required this.child,
+    this.footer,
+    this.onBack,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final viewInsets = MediaQuery.viewInsetsOf(context);
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: onBack == null
+          ? null
+          : AppBar(
+              backgroundColor: Colors.transparent,
+              leading: IconButton(
+                onPressed: onBack,
+                icon: const Icon(Icons.arrow_back_rounded),
+              ),
+            ),
+      body: SafeArea(
+        top: onBack == null,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: EdgeInsets.fromLTRB(20, onBack == null ? 28 : 4, 20, 28 + viewInsets.bottom),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Center(child: BrandMark()),
+                    const SizedBox(height: 24),
+                    Text(
+                      eyebrow.toUpperCase(),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      subtitle,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 24),
+                    SectionCard(padding: const EdgeInsets.all(20), child: child),
+                    if (footer != null) ...[const SizedBox(height: 16), footer!],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class FieldLabel extends StatelessWidget {
+  final String text;
+
+  const FieldLabel(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Text(
+        text,
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+      ),
+    );
+  }
+}
+
+class InlineMessage extends StatelessWidget {
+  final String message;
+  final bool error;
+
+  const InlineMessage({super.key, required this.message, this.error = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = error ? AppColors.error : AppColors.success;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.18)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(error ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded, color: color, size: 18),
+          const SizedBox(width: 8),
+          Expanded(child: Text(message, style: TextStyle(color: color, height: 1.35, fontSize: 13))),
+        ],
+      ),
+    );
+  }
+}
+
+class PageIntro extends StatelessWidget {
+  final String eyebrow;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+
+  const PageIntro({
+    super.key,
+    required this.eyebrow,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                eyebrow.toUpperCase(),
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.1,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(title, style: Theme.of(context).textTheme.headlineSmall),
+              if (subtitle != null) ...[
+                const SizedBox(height: 5),
+                Text(subtitle!, style: Theme.of(context).textTheme.bodyMedium),
+              ],
+            ],
+          ),
+        ),
+        if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+      ],
+    );
+  }
+}
+
 /// Clean bordered surface card used across RecycleX dashboards.
 class SectionCard extends StatelessWidget {
   final Widget child;
@@ -22,8 +264,11 @@ class SectionCard extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.border),
+        boxShadow: const [
+          BoxShadow(color: Color(0x080F172A), blurRadius: 12, offset: Offset(0, 4)),
+        ],
       ),
       child: child,
     );
@@ -34,13 +279,16 @@ class SectionCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         child: Container(
           width: double.infinity,
           padding: padding,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: AppColors.border),
+            boxShadow: const [
+              BoxShadow(color: Color(0x080F172A), blurRadius: 12, offset: Offset(0, 4)),
+            ],
           ),
           child: child,
         ),
@@ -64,33 +312,37 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              if (subtitle != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  subtitle!,
-                  style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-                ),
-              ],
-            ],
-          ),
+        Text(
+          title,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
         ),
-        if (trailing != null) trailing!,
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
+          Text(subtitle!, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+        ],
       ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (trailing == null || constraints.maxWidth >= 360) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [Expanded(child: heading), if (trailing != null) trailing!],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            heading,
+            const SizedBox(height: 6),
+            Align(alignment: Alignment.centerLeft, child: trailing!),
+          ],
+        );
+      },
     );
   }
 }
@@ -100,12 +352,14 @@ class MetricTile extends StatelessWidget {
   final String label;
   final String value;
   final Color accent;
+  final IconData? icon;
 
   const MetricTile({
     super.key,
     required this.label,
     required this.value,
     this.accent = AppColors.primary,
+    this.icon,
   });
 
   @override
@@ -120,14 +374,22 @@ class MetricTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: accent,
-              letterSpacing: -0.4,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: accent,
+                    letterSpacing: -0.4,
+                  ),
+                ),
+              ),
+              if (icon != null) Icon(icon, color: accent, size: 18),
+            ],
           ),
           const SizedBox(height: 2),
           Text(
@@ -346,6 +608,8 @@ class PickupSummaryCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     pickup.categoryLabel.isEmpty ? 'Pickup Request' : pickup.categoryLabel,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,

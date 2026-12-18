@@ -1,20 +1,75 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Clock, RefreshCw, Truck, Users } from 'lucide-react';
 import { adminApi } from '../lib/api';
-import { PickupRecord, PickupStatsResponse, UserRecord, UserStatsResponse } from '../types/api';
 import {
-  ErrorPanel,
-  LoadingPanel,
-  StatusBadge,
-  formatDate,
-  formatRole,
-} from '../components/ui';
+  AuditLogEntry,
+  PickupRecord,
+  PickupStatsResponse,
+  UserStatsResponse,
+} from '../types/api';
+import { ErrorPanel, LoadingPanel, formatDate, formatRelativeTime } from '../components/ui';
+
+const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+interface WeeklyPoint {
+  label: string;
+  completed: number;
+  pending: number;
+}
+
+function dateKey(date: Date): string {
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+function buildWeeklyData(pickups: PickupRecord[]): WeeklyPoint[] {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(today);
+    date.setDate(today.getDate() - (6 - index));
+    return { label: DAY_LABELS[(date.getDay() + 6) % 7], key: dateKey(date) };
+  });
+
+  return days.map((day) => {
+    const dayPickups = pickups.filter((pickup) => {
+      const created = new Date(pickup.createdAt);
+      const scheduled = new Date(pickup.scheduledDate);
+      const date = dateKey(created) === day.key ? created : scheduled;
+      return dateKey(date) === day.key;
+    });
+    return {
+      label: day.label,
+      completed: dayPickups.filter((pickup) => pickup.status === 'COMPLETED').length,
+      pending: dayPickups.filter((pickup) =>
+        ['PENDING', 'ASSIGNED', 'ACCEPTED', 'IN_PROGRESS'].includes(pickup.status)
+      ).length,
+    };
+  });
+}
+
+function activityTitle(action: string): string {
+  return action
+    .toLowerCase()
+    .split('_')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+function activityDescription(log: AuditLogEntry): string {
+  const actor =
+    typeof log.actorId === 'object' && log.actorId
+      ? log.actorId.fullName || log.actorId.email || 'RecycleX user'
+      : 'RecycleX user';
+  const target = log.targetModel
+    ? `${log.targetModel}${log.targetId ? ` ${log.targetId.slice(-6)}` : ''}`
+    : 'Platform';
+  return `${actor} • ${target}`;
+}
 
 export const OverviewPage: React.FC = () => {
   const [userStats, setUserStats] = useState<UserStatsResponse | null>(null);
   const [pickupStats, setPickupStats] = useState<PickupStatsResponse | null>(null);
-  const [pendingUsers, setPendingUsers] = useState<UserRecord[]>([]);
+  const [activities, setActivities] = useState<AuditLogEntry[]>([]);
   const [recentPickups, setRecentPickups] = useState<PickupRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -23,16 +78,16 @@ export const OverviewPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const [uStats, pStats, pending, pickups] = await Promise.all([
+      const [uStats, pStats, activityResponse, pickupResponse] = await Promise.all([
         adminApi.getUserStats(),
         adminApi.getPickupStats(),
-        adminApi.listUsers({ status: 'PENDING_APPROVAL', limit: 5, page: 1 }),
-        adminApi.listPickups({ limit: 5, page: 1 }),
+        adminApi.listAuditLogs({ page: 1, limit: 5 }),
+        adminApi.listPickups({ page: 1, limit: 100 }),
       ]);
       setUserStats(uStats);
       setPickupStats(pStats);
-      setPendingUsers(pending.users);
-      setRecentPickups(pickups.items);
+      setActivities(activityResponse.logs);
+      setRecentPickups(pickupResponse.items);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load dashboard overview.');
     } finally {
@@ -44,161 +99,215 @@ export const OverviewPage: React.FC = () => {
     load();
   }, [load]);
 
+  const weeklyData = useMemo(() => buildWeeklyData(recentPickups), [recentPickups]);
+  const weeklyHasData = weeklyData.some((point) => point.completed + point.pending > 0);
+  const chartMax = Math.max(1, ...weeklyData.map((point) => Math.max(point.completed, point.pending)));
+  const completedTotal = weeklyData.reduce((sum, point) => sum + point.completed, 0);
+  const pendingTotal = weeklyData.reduce((sum, point) => sum + point.pending, 0);
+  const donutTotal = completedTotal + pendingTotal;
+  const donutCircumference = 2 * Math.PI * 10;
+  const completedDash = donutTotal
+    ? (completedTotal / donutTotal) * donutCircumference
+    : 0;
+  const pendingDash = donutTotal ? (pendingTotal / donutTotal) * donutCircumference : 0;
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <div className="rx-page-header">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Admin Dashboard</h1>
-          <p className="text-sm text-slate-500">
-            Live account governance and pickup operations across RecycleX.
+          <h1 className="rx-title">Platform Overview</h1>
+          <p className="rx-subtitle">
+            Operational summary across households, collectors, and recycling companies.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={load}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          Refresh
-        </button>
+        <Link to="/users?status=PENDING_APPROVAL" className="rx-button">
+          Review pending approvals
+        </Link>
       </div>
 
       {error && <ErrorPanel message={error} onRetry={load} />}
 
       {loading && !userStats ? (
-        <LoadingPanel label="Loading platform metrics..." />
+        <LoadingPanel label="Loading platform overview..." />
       ) : (
-        userStats &&
-        pickupStats && (
+        userStats && (
           <>
-            {/* User Metrics */}
-            <section aria-label="User summary">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-                <StatCard
-                  label="Total Users"
-                  value={userStats.totalUsers}
-                  icon={<Users className="h-4 w-4 text-slate-600" />}
-                />
-                <StatCard label="Customers" value={userStats.byRole.customer ?? 0} />
-                <StatCard
-                  label="Kebele Collectors"
-                  value={userStats.byRole.kebele_collector ?? 0}
-                />
-                <StatCard
-                  label="Community Collectors"
-                  value={userStats.byRole.community_collector ?? 0}
-                />
-                <StatCard label="Companies" value={userStats.byRole.company ?? 0} />
-                <StatCard
-                  label="Pending Approvals"
-                  value={userStats.byStatus.PENDING_APPROVAL ?? 0}
-                  highlight={
-                    (userStats.byStatus.PENDING_APPROVAL ?? 0) > 0 ? 'amber' : undefined
-                  }
-                  icon={<Clock className="h-4 w-4 text-amber-600" />}
-                />
-              </div>
-            </section>
+            <div className="rx-stats-grid mb-2.5">
+              <StatCard
+                label="Total Users"
+                value={userStats.totalUsers}
+                total={userStats.totalUsers}
+                note={`${userStats.byStatus.ACTIVE ?? 0} active accounts`}
+              />
+              <StatCard
+                label="Customers"
+                value={userStats.byRole.customer ?? 0}
+                total={userStats.totalUsers}
+                note="Registered households"
+              />
+              <StatCard
+                label="Collectors"
+                value={
+                  (userStats.byRole.kebele_collector ?? 0) +
+                  (userStats.byRole.community_collector ?? 0)
+                }
+                total={userStats.totalUsers}
+                note={`${userStats.byRole.kebele_collector ?? 0} Kebele • ${
+                  userStats.byRole.community_collector ?? 0
+                } Community`}
+              />
+              <StatCard
+                label="Recycling Companies"
+                value={userStats.byRole.company ?? 0}
+                total={userStats.totalUsers}
+                note="Registered organizations"
+              />
+            </div>
 
-            {/* Pickup Metrics */}
-            <section aria-label="Pickup summary">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <StatCard
-                  label="Total Pickup Requests"
-                  value={pickupStats.totalPickups}
-                  icon={<Truck className="h-4 w-4 text-slate-600" />}
-                />
-                <StatCard label="Pending Pickups" value={pickupStats.byStatus.PENDING ?? 0} />
-                <StatCard
-                  label="Assigned & Active"
-                  value={
-                    (pickupStats.byStatus.ASSIGNED ?? 0) +
-                    (pickupStats.byStatus.ACCEPTED ?? 0) +
-                    (pickupStats.byStatus.IN_PROGRESS ?? 0)
-                  }
-                />
-                <StatCard
-                  label="Completed Pickups"
-                  value={pickupStats.byStatus.COMPLETED ?? 0}
-                  highlight="emerald"
-                  icon={<CheckCircle2 className="h-4 w-4 text-emerald-600" />}
-                />
-              </div>
-            </section>
-
-            {/* Operational Panels */}
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <div className="rounded-xl border border-slate-200 bg-white">
-                <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
-                  <h2 className="text-sm font-bold text-slate-900">Pending Account Approvals</h2>
-                  <Link
-                    to="/users?status=PENDING_APPROVAL"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800"
-                  >
-                    Review all <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
+            <div className="rx-overview-grid">
+              <section className="rx-panel" aria-labelledby="weekly-pickup-heading">
+                <div className="rx-panel-header">
+                  <div>
+                    <h2 id="weekly-pickup-heading" className="rx-panel-title">
+                      Weekly pickup volume
+                    </h2>
+                    <p className="rx-panel-subtitle">
+                      Completed vs. pending pickup requests (last 7 days)
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" fill="none" stroke="#EEE8F6" strokeWidth="4" />
+                      {donutTotal > 0 && (
+                        <>
+                          <circle
+                            cx="12"
+                            cy="12"
+                            r="10"
+                            fill="none"
+                            stroke="#54258C"
+                            strokeWidth="4"
+                            strokeDasharray={`${completedDash} ${donutCircumference}`}
+                            transform="rotate(-90 12 12)"
+                          />
+                          <circle
+                            cx="12"
+                            cy="12"
+                            r="10"
+                            fill="none"
+                            stroke="#C9B6E4"
+                            strokeWidth="4"
+                            strokeDasharray={`${pendingDash} ${donutCircumference}`}
+                            strokeDashoffset={-completedDash}
+                            transform="rotate(-90 12 12)"
+                          />
+                        </>
+                      )}
+                    </svg>
+                    <span className="rounded bg-brand-tint px-2 py-0.5 text-[10px] font-semibold text-brand">
+                      {pickupStats?.totalPickups ?? 0} total
+                    </span>
+                  </div>
                 </div>
-                {pendingUsers.length === 0 ? (
-                  <p className="px-5 py-8 text-center text-xs text-slate-500">
-                    No accounts are currently awaiting approval.
+                <div className="px-3 pb-3 pt-4">
+                  {weeklyHasData ? (
+                    <>
+                      <div className="mb-2 flex items-center justify-center">
+                        <div className="rx-chart-legend">
+                          <span>
+                            <span className="rx-chart-dot mr-1 bg-brand" />
+                            Completed
+                          </span>
+                          <span>
+                            <span className="rx-chart-dot mr-1 bg-[#C9B6E4]" />
+                            Pending
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex h-[96px] items-end justify-around gap-2">
+                        {weeklyData.map((point) => (
+                          <div
+                            key={`${point.label}-${point.completed}-${point.pending}`}
+                            className="flex h-full min-w-0 flex-1 flex-col items-center justify-end"
+                          >
+                            <div className="flex h-[78px] items-end gap-[3px]">
+                              <div className="flex flex-col items-center justify-end">
+                                <span className="mb-0.5 text-[8px] font-semibold text-brand">
+                                  {point.completed || ''}
+                                </span>
+                                <div
+                                  className="w-2 rounded-t-sm bg-brand"
+                                  style={{
+                                    height: `${Math.max(
+                                      point.completed ? 3 : 0,
+                                      (point.completed / chartMax) * 74
+                                    )}px`,
+                                  }}
+                                  title={`${point.label}: ${point.completed} completed`}
+                                />
+                              </div>
+                              <div className="flex flex-col items-center justify-end">
+                                <span className="mb-0.5 text-[8px] font-semibold text-[#8F72B6]">
+                                  {point.pending || ''}
+                                </span>
+                                <div
+                                  className="w-2 rounded-t-sm bg-[#C9B6E4]"
+                                  style={{
+                                    height: `${Math.max(
+                                      point.pending ? 3 : 0,
+                                      (point.pending / chartMax) * 74
+                                    )}px`,
+                                  }}
+                                  title={`${point.label}: ${point.pending} pending`}
+                                />
+                              </div>
+                            </div>
+                            <span className="mt-1.5 text-[9px] text-muted">{point.label}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex h-[112px] items-center justify-center text-[10px] text-muted">
+                      No pickup activity recorded in the last 7 days.
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              <section className="rx-panel" aria-labelledby="activity-heading">
+                <div className="rx-panel-header">
+                  <h2 id="activity-heading" className="rx-panel-title">
+                    Recent platform activity
+                  </h2>
+                </div>
+                {activities.length === 0 ? (
+                  <p className="px-3 py-8 text-center text-[10px] text-muted">
+                    No recent activity recorded.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-slate-100">
-                    {pendingUsers.map((u) => (
+                  <ul>
+                    {activities.map((log) => (
                       <li
-                        key={u.id}
-                        className="flex items-center justify-between gap-3 px-5 py-3 text-sm"
+                        key={log._id}
+                        className="flex items-start justify-between gap-3 border-b border-line px-3 py-2 last:border-b-0"
                       >
                         <div className="min-w-0">
-                          <p className="truncate font-semibold text-slate-900">
-                            {u.companyName || u.fullName}
+                          <p className="truncate text-[11px] font-semibold text-ink" title={log.action}>
+                            {activityTitle(log.action)}
                           </p>
-                          <p className="truncate text-xs text-slate-500">
-                            {formatRole(u.role)} • {u.email}
+                          <p className="mt-0.5 truncate text-[10px] text-muted" title={formatDate(log.createdAt)}>
+                            {activityDescription(log)}
                           </p>
                         </div>
-                        <StatusBadge value={u.status} />
+                        <span className="shrink-0 text-[9px] text-muted" title={formatDate(log.createdAt)}>
+                          {formatRelativeTime(log.createdAt)}
+                        </span>
                       </li>
                     ))}
                   </ul>
                 )}
-              </div>
-
-              <div className="rounded-xl border border-slate-200 bg-white">
-                <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
-                  <h2 className="text-sm font-bold text-slate-900">Recent Pickup Requests</h2>
-                  <Link
-                    to="/pickups"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800"
-                  >
-                    Manage pickups <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-                {recentPickups.length === 0 ? (
-                  <p className="px-5 py-8 text-center text-xs text-slate-500">
-                    No pickup requests recorded yet.
-                  </p>
-                ) : (
-                  <ul className="divide-y divide-slate-100">
-                    {recentPickups.map((p) => (
-                      <li
-                        key={p._id}
-                        className="flex items-center justify-between gap-3 px-5 py-3 text-sm"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate font-semibold text-slate-900">
-                            {p.address.subcity} — {p.categories.join(', ')}
-                          </p>
-                          <p className="truncate text-xs text-slate-500">
-                            {p.type} • {formatDate(p.scheduledDate)}
-                          </p>
-                        </div>
-                        <StatusBadge value={p.status} />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+              </section>
             </div>
           </>
         )
@@ -207,27 +316,28 @@ export const OverviewPage: React.FC = () => {
   );
 };
 
-const StatCard: React.FC<{
-  label: string;
-  value: number;
-  icon?: React.ReactNode;
-  highlight?: 'amber' | 'emerald';
-}> = ({ label, value, icon, highlight }) => (
-  <div className="rounded-xl border border-slate-200 bg-white p-4">
-    <div className="flex items-center justify-between">
-      <span className="text-xs font-medium text-slate-500">{label}</span>
-      {icon}
+const StatCard: React.FC<{ label: string; value: number; total: number; note: string }> = ({
+  label,
+  value,
+  total,
+  note,
+}) => {
+  const percentage = total > 0 ? Math.min(100, Math.round((value / total) * 100)) : 0;
+  return (
+    <div className="rx-stat-card">
+      <p className="rx-stat-label">{label}</p>
+      <p className="rx-stat-value">{value}</p>
+      <p className="rx-stat-note" title={note}>
+        {note}
+      </p>
+      <div
+        className="rx-stat-track"
+        role="img"
+        aria-label={`${label}: ${percentage}% of total users`}
+        title={`${percentage}% of total users`}
+      >
+        <div className="rx-stat-fill" style={{ width: `${percentage}%` }} />
+      </div>
     </div>
-    <p
-      className={`mt-2 text-2xl font-bold tracking-tight ${
-        highlight === 'amber'
-          ? 'text-amber-700'
-          : highlight === 'emerald'
-          ? 'text-emerald-700'
-          : 'text-slate-900'
-      }`}
-    >
-      {value}
-    </p>
-  </div>
-);
+  );
+};

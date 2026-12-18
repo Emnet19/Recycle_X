@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../providers/auth_provider.dart';
+
+import '../../../../components/app_ui.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/routing/app_router.dart';
+import '../../providers/auth_provider.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -20,104 +22,103 @@ class _RegisterPageState extends State<RegisterPage> {
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
   final _zoneController = TextEditingController();
-  final _companyNameController = TextEditingController();
-  final _regNumberController = TextEditingController();
+  final _companyController = TextEditingController();
+  final _registrationController = TextEditingController();
 
-  String _countryCode = '+251';
+  String _selectedRole = AppStrings.roleCustomer;
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
-  String _selectedRole = AppStrings.roleCustomer;
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _emailController.dispose();
-    _phoneController.dispose();
-    _passwordController.dispose();
-    _confirmController.dispose();
-    _zoneController.dispose();
-    _companyNameController.dispose();
-    _regNumberController.dispose();
+    for (final controller in [
+      _nameController,
+      _emailController,
+      _phoneController,
+      _passwordController,
+      _confirmController,
+      _zoneController,
+      _companyController,
+      _registrationController,
+    ]) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
-  String? _validatePassword(String? v) {
-    final value = v ?? '';
-    if (value.length < 12) return 'Minimum 12 characters required';
-    if (!RegExp(r'[A-Z]').hasMatch(value)) return 'Include an uppercase letter';
-    if (!RegExp(r'[a-z]').hasMatch(value)) return 'Include a lowercase letter';
-    if (!RegExp(r'[0-9]').hasMatch(value)) return 'Include a digit';
-    if (!RegExp(r'[^A-Za-z0-9]').hasMatch(value)) return 'Include a special character';
+  String? _validatePassword(String? value) {
+    final password = value ?? '';
+    if (password.length < 12) return 'Use at least 12 characters.';
+    if (!RegExp(r'[A-Z]').hasMatch(password)) return 'Add an uppercase letter.';
+    if (!RegExp(r'[a-z]').hasMatch(password)) return 'Add a lowercase letter.';
+    if (!RegExp(r'[0-9]').hasMatch(password)) return 'Add a number.';
+    if (!RegExp(r'[^A-Za-z0-9]').hasMatch(password)) return 'Add a special character.';
     return null;
   }
 
-  String _normalizedPhoneInput() {
-    final raw = _phoneController.text.trim();
-    if (raw.startsWith('+')) return raw;
-    return '$_countryCode $raw';
+  String _roleLabel(String role) {
+    switch (role) {
+      case AppStrings.roleKebeleCollector:
+        return 'Kebele collector';
+      case AppStrings.roleCommunityCollector:
+        return 'Community collector';
+      case AppStrings.roleCompany:
+        return 'Recycling company';
+      default:
+        return 'Customer';
+    }
   }
 
   Future<void> _register(AuthProvider auth) async {
     if (!_formKey.currentState!.validate()) return;
     if (_passwordController.text != _confirmController.text) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Passwords do not match.')),
+        const SnackBar(content: Text('Passwords do not match.'), backgroundColor: AppColors.error),
       );
       return;
     }
 
-    final res = await auth.registerWithEmail(
+    final result = await auth.registerWithEmail(
       email: _emailController.text.trim(),
       password: _passwordController.text,
       role: _selectedRole,
       fullName: _nameController.text.trim(),
-      phoneNumber: _normalizedPhoneInput(),
+      phoneNumber: _phoneController.text.trim(),
       zoneOrSubcity: _zoneController.text.trim().isEmpty ? null : _zoneController.text.trim(),
-      companyName:
-          _companyNameController.text.trim().isEmpty ? null : _companyNameController.text.trim(),
+      companyName: _companyController.text.trim().isEmpty ? null : _companyController.text.trim(),
       registrationNumber:
-          _regNumberController.text.trim().isEmpty ? null : _regNumberController.text.trim(),
+          _registrationController.text.trim().isEmpty ? null : _registrationController.text.trim(),
     );
 
     if (!mounted) return;
-    if (res.success && res.requiresApproval) {
+    if (result.success && result.requiresApproval) {
       await showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Registration Submitted'),
+        builder: (context) => AlertDialog(
+          icon: const Icon(Icons.mark_email_read_outlined, color: AppColors.primary, size: 34),
+          title: const Text('Application submitted'),
           content: const Text(
-            'Your account has been created and is awaiting administrator approval. '
-            'You can sign in once an administrator activates your account.',
+            'Your account is waiting for administrator approval. You can sign in after it is activated.',
           ),
           actions: [
             ElevatedButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Back to Sign In'),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Back to sign in'),
             ),
           ],
         ),
       );
-      if (mounted) {
-        Navigator.pushNamedAndRemoveUntil(context, Routes.login, (_) => false);
-      }
+      if (mounted) Navigator.pushNamedAndRemoveUntil(context, Routes.login, (_) => false);
       return;
     }
-
-    if (res.success && res.assignedRole != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Account created successfully.'),
-          backgroundColor: AppColors.primary,
-        ),
-      );
+    if (result.success && result.assignedRole != null) {
       Navigator.pushNamedAndRemoveUntil(
         context,
-        AppRouter.homeRouteForRole(res.assignedRole),
+        AppRouter.homeRouteForRole(result.assignedRole),
         (_) => false,
       );
       return;
     }
-
     if (auth.error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(auth.error!), backgroundColor: AppColors.error),
@@ -130,269 +131,141 @@ class _RegisterPageState extends State<RegisterPage> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final isCompany = _selectedRole == AppStrings.roleCompany;
-    final isCollector = _selectedRole == AppStrings.roleKebeleCollector ||
-        _selectedRole == AppStrings.roleCommunityCollector;
+    final requiresApproval = _selectedRole != AppStrings.roleCustomer;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Create Account'),
-        backgroundColor: AppColors.surface,
+    return AuthShell(
+      eyebrow: 'Join the network',
+      title: 'Create your RecycleX account',
+      subtitle: 'Choose the workspace that matches how you participate in collection.',
+      onBack: () => Navigator.pop(context),
+      footer: TextButton(
+        onPressed: () => Navigator.pushNamedAndRemoveUntil(context, Routes.login, (_) => false),
+        child: const Text('Already have an account? Sign in'),
       ),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Register for RecycleX',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Select your account type and enter your details.',
-                        style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-                      ),
-                      const SizedBox(height: 18),
-                      _label('Account Type'),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          _roleChip(AppStrings.roleCustomer, 'Customer'),
-                          _roleChip(AppStrings.roleKebeleCollector, 'Kebele Collector'),
-                          _roleChip(AppStrings.roleCommunityCollector, 'Community Collector'),
-                          _roleChip(AppStrings.roleCompany, 'Company'),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      _label('Full Name'),
-                      TextFormField(
-                        controller: _nameController,
-                        decoration: const InputDecoration(hintText: 'Enter your full name'),
-                        validator: (v) =>
-                            (v == null || v.trim().length < 2) ? 'Minimum 2 characters' : null,
-                      ),
-                      const SizedBox(height: 14),
-                      _label('Email'),
-                      TextFormField(
-                        controller: _emailController,
-                        keyboardType: TextInputType.emailAddress,
-                        decoration: const InputDecoration(hintText: 'you@example.com'),
-                        validator: (v) {
-                          final email = v?.trim() ?? '';
-                          return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)
-                              ? null
-                              : 'Enter a valid email address';
-                        },
-                      ),
-                      const SizedBox(height: 14),
-                      _label('Phone Number'),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 96,
-                            child: DropdownButtonFormField<String>(
-                              initialValue: _countryCode,
-                              items: const [
-                                DropdownMenuItem(value: '+251', child: Text('+251')),
-                                DropdownMenuItem(value: '+254', child: Text('+254')),
-                                DropdownMenuItem(value: '+1', child: Text('+1')),
-                              ],
-                              onChanged: (v) {
-                                if (v != null) setState(() => _countryCode = v);
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _phoneController,
-                              keyboardType: TextInputType.phone,
-                              decoration: const InputDecoration(hintText: '911223344'),
-                              validator: (_) {
-                                final normalized =
-                                    _normalizedPhoneInput().replaceAll(RegExp(r'[\s()-]'), '');
-                                return RegExp(r'^\+?[0-9]{9,15}$').hasMatch(normalized)
-                                    ? null
-                                    : 'Enter a valid phone number';
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (isCollector) ...[
-                        const SizedBox(height: 14),
-                        _label('Service Area / Subcity'),
-                        TextFormField(
-                          controller: _zoneController,
-                          decoration: const InputDecoration(hintText: 'e.g. Bole'),
-                        ),
-                      ],
-                      if (isCompany) ...[
-                        const SizedBox(height: 14),
-                        _label('Company Name'),
-                        TextFormField(
-                          controller: _companyNameController,
-                          decoration: const InputDecoration(hintText: 'Registered business name'),
-                        ),
-                        const SizedBox(height: 14),
-                        _label('Registration Number'),
-                        TextFormField(
-                          controller: _regNumberController,
-                          decoration: const InputDecoration(hintText: 'Business license / TIN'),
-                        ),
-                      ],
-                      const SizedBox(height: 14),
-                      _label('Password'),
-                      TextFormField(
-                        controller: _passwordController,
-                        obscureText: _obscurePassword,
-                        decoration: InputDecoration(
-                          hintText: 'Minimum 12 characters',
-                          suffixIcon: IconButton(
-                            icon: Icon(
-                              _obscurePassword
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                              color: AppColors.textMuted,
-                              size: 20,
-                            ),
-                            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                          ),
-                        ),
-                        validator: _validatePassword,
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Must include 12+ chars, uppercase, lowercase, number, and symbol.',
-                        style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-                      ),
-                      const SizedBox(height: 14),
-                      _label('Confirm Password'),
-                      TextFormField(
-                        controller: _confirmController,
-                        obscureText: _obscureConfirm,
-                        decoration: InputDecoration(
-                          hintText: 'Re-enter password',
-                          suffixIcon: IconButton(
-                            icon: Icon(
-                              _obscureConfirm
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                              color: AppColors.textMuted,
-                              size: 20,
-                            ),
-                            onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm),
-                          ),
-                        ),
-                        validator: (v) =>
-                            v != _passwordController.text ? 'Passwords do not match' : null,
-                      ),
-                      const SizedBox(height: 14),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceDark,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          _selectedRole == AppStrings.roleCustomer
-                              ? 'Customer accounts activate immediately upon registration.'
-                              : 'Collector and company registrations require administrator verification before sign-in.',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textSecondary,
-                            height: 1.35,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: auth.loading ? null : () => _register(auth),
-                          child: auth.loading
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Text(AppStrings.signup),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Text(
-                            'Already have an account? ',
-                            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-                          ),
-                          TextButton(
-                            onPressed: () =>
-                                Navigator.pushReplacementNamed(context, Routes.login),
-                            child: const Text('Sign In'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const FieldLabel('Account type'),
+            DropdownButtonFormField<String>(
+              initialValue: _selectedRole,
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.badge_outlined)),
+              items: AppStrings.flutterSupportedRoles
+                  .map((role) => DropdownMenuItem(value: role, child: Text(_roleLabel(role))))
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) setState(() => _selectedRole = value);
+              },
+            ),
+            const SizedBox(height: 16),
+            const FieldLabel('Full name'),
+            TextFormField(
+              controller: _nameController,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.person_outline_rounded)),
+              validator: (value) => (value?.trim().length ?? 0) < 2 ? 'Enter your full name.' : null,
+            ),
+            const SizedBox(height: 16),
+            const FieldLabel(AppStrings.emailLabel),
+            TextFormField(
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.mail_outline_rounded)),
+              validator: (value) {
+                final email = value?.trim() ?? '';
+                return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)
+                    ? null
+                    : 'Enter a valid email address.';
+              },
+            ),
+            const SizedBox(height: 16),
+            const FieldLabel('Phone number'),
+            TextFormField(
+              controller: _phoneController,
+              keyboardType: TextInputType.phone,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.phone_outlined),
+                hintText: '+251 911 222 333',
+              ),
+              validator: (value) {
+                final phone = value?.replaceAll(RegExp(r'[\s()-]'), '') ?? '';
+                return RegExp(r'^\+?[0-9]{9,15}$').hasMatch(phone)
+                    ? null
+                    : 'Enter a valid phone number.';
+              },
+            ),
+            const SizedBox(height: 16),
+            const FieldLabel('Service area / subcity'),
+            TextFormField(
+              controller: _zoneController,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.location_on_outlined)),
+              validator: (value) => (value?.trim().length ?? 0) < 2 ? 'Enter your service area.' : null,
+            ),
+            if (isCompany) ...[
+              const SizedBox(height: 16),
+              const FieldLabel('Company name'),
+              TextFormField(
+                controller: _companyController,
+                decoration: const InputDecoration(prefixIcon: Icon(Icons.business_outlined)),
+                validator: (value) => (value?.trim().length ?? 0) < 2 ? 'Enter your company name.' : null,
+              ),
+              const SizedBox(height: 16),
+              const FieldLabel('Registration number'),
+              TextFormField(
+                controller: _registrationController,
+                decoration: const InputDecoration(prefixIcon: Icon(Icons.numbers_outlined)),
+                validator: (value) => (value?.trim().isEmpty ?? true) ? 'Enter a registration number.' : null,
+              ),
+            ],
+            const SizedBox(height: 16),
+            const FieldLabel(AppStrings.passwordLabel),
+            TextFormField(
+              controller: _passwordController,
+              obscureText: _obscurePassword,
+              textInputAction: TextInputAction.next,
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.lock_outline_rounded),
+                suffixIcon: IconButton(
+                  onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                  icon: Icon(_obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                 ),
               ),
+              validator: _validatePassword,
             ),
-          ),
+            const SizedBox(height: 16),
+            const FieldLabel('Confirm password'),
+            TextFormField(
+              controller: _confirmController,
+              obscureText: _obscureConfirm,
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.lock_reset_outlined),
+                suffixIcon: IconButton(
+                  onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm),
+                  icon: Icon(_obscureConfirm ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                ),
+              ),
+              validator: (value) => value == null || value.isEmpty ? 'Confirm your password.' : null,
+            ),
+            const SizedBox(height: 14),
+            if (requiresApproval)
+              const InlineMessage(
+                message: 'Collector and company accounts are reviewed before access is granted.',
+              ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: auth.loading ? null : () => _register(auth),
+              icon: auth.loading
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.arrow_forward_rounded, size: 18),
+              label: const Text('Create account'),
+            ),
+          ],
         ),
       ),
-    );
-  }
-
-  Widget _label(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
-          ),
-        ),
-      );
-
-  Widget _roleChip(String role, String label) {
-    final selected = _selectedRole == role;
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      selectedColor: AppColors.primaryTint,
-      side: BorderSide(color: selected ? AppColors.primary : AppColors.border),
-      labelStyle: TextStyle(
-        fontSize: 12,
-        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-        color: selected ? AppColors.primary : AppColors.textSecondary,
-      ),
-      onSelected: (_) => setState(() => _selectedRole = role),
     );
   }
 }

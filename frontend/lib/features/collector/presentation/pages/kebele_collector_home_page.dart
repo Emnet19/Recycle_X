@@ -79,6 +79,11 @@ class _KebeleCollectorHomePageState extends State<KebeleCollectorHomePage> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Notifications',
+            onPressed: () => Navigator.pushNamed(context, Routes.notifications),
+            icon: const Icon(Icons.notifications_none_rounded, color: AppColors.textSecondary),
+          ),
+          IconButton(
             tooltip: 'Refresh',
             onPressed: _load,
             icon: const Icon(Icons.refresh_rounded, color: AppColors.textSecondary),
@@ -88,7 +93,7 @@ class _KebeleCollectorHomePageState extends State<KebeleCollectorHomePage> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          padding: responsivePagePadding(context),
           children: [
             SectionCard(
               padding: const EdgeInsets.all(16),
