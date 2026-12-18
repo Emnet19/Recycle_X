@@ -232,7 +232,7 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
       body: RefreshIndicator(
         onRefresh: _loadMyPickups,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+          padding: responsivePagePadding(context, bottom: 88),
           children: [
             if (_showCreateForm) ...[
               _buildCreateForm(),
@@ -343,30 +343,40 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
             }).toList(),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _pickDate,
-                  icon: const Icon(Icons.calendar_today, size: 16),
-                  label: Text(
-                    _scheduledDate == null
-                        ? 'Pick Date'
-                        : '${_scheduledDate!.year}-${_scheduledDate!.month.toString().padLeft(2, '0')}-${_scheduledDate!.day.toString().padLeft(2, '0')}',
-                  ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final dateButton = OutlinedButton.icon(
+                onPressed: _pickDate,
+                icon: const Icon(Icons.calendar_today, size: 16),
+                label: Text(
+                  _scheduledDate == null
+                      ? 'Pick date'
+                      : '${_scheduledDate!.year}-${_scheduledDate!.month.toString().padLeft(2, '0')}-${_scheduledDate!.day.toString().padLeft(2, '0')}',
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _pickTime,
-                  icon: const Icon(Icons.access_time, size: 16),
-                  label: Text(
-                    _scheduledTime == null ? 'Pick Time' : _scheduledTime!.format(context),
-                  ),
+              );
+              final timeButton = OutlinedButton.icon(
+                onPressed: _pickTime,
+                icon: const Icon(Icons.access_time, size: 16),
+                label: Text(
+                  _scheduledTime == null ? 'Pick time' : _scheduledTime!.format(context),
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-            ],
+              );
+              if (constraints.maxWidth < 360) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [dateButton, const SizedBox(height: 8), timeButton],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: dateButton),
+                  const SizedBox(width: 8),
+                  Expanded(child: timeButton),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 12),
           TextField(
@@ -379,23 +389,27 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
             decoration: const InputDecoration(labelText: 'Subcity (Service Area)'),
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _kebeleController,
-                  decoration: const InputDecoration(labelText: 'Kebele / Woreda (Optional)'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextField(
-                  controller: _weightController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Est. Weight (kg)'),
-                ),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final kebele = TextField(
+                controller: _kebeleController,
+                decoration: const InputDecoration(labelText: 'Kebele / Woreda (Optional)'),
+              );
+              final weight = TextField(
+                controller: _weightController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Est. Weight (kg)'),
+              );
+              if (constraints.maxWidth < 360) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [kebele, const SizedBox(height: 10), weight],
+                );
+              }
+              return Row(
+                children: [Expanded(child: kebele), const SizedBox(width: 10), Expanded(child: weight)],
+              );
+            },
           ),
           const SizedBox(height: 10),
           TextField(

@@ -6,8 +6,11 @@ import '../storage/session_storage.dart';
 ///
 /// Resolution priority:
 /// 1. Compile-time `--dart-define=API_BASE_URL=...` (or `RECYCLEX_API_URL=...`,
-///    also compatible with `--dart-define-from-file=env.json`).
-/// 2. Persisted custom server URL saved via [saveRuntimeOverride] (survives
+///    also compatible with `--dart-define-from-file=env.json`), e.g. for a
+///    physical phone on the same Wi-Fi LAN:
+///    `flutter run --dart-define=API_BASE_URL=http://<PC_LAN_IP>:5000/api/v1`
+/// 2. Explicit runtime override (testing or custom server configuration).
+/// 3. Persisted custom server URL saved via [saveRuntimeOverride] (survives
 ///    app restarts and sign-outs).
 /// 3. Platform-aware development default:
 ///    - Android Emulator: `http://10.0.2.2:5000/api/v1`
@@ -83,6 +86,7 @@ class ApiEndpoints {
     return localHostDefaultBaseUrl;
   }
 
+  /// Sets an optional runtime override (primarily for controlled tests or diagnostics).
   /// Validates and applies an in-memory runtime override.
   static void setRuntimeOverride(String? url) {
     if (url == null || url.trim().isEmpty) {

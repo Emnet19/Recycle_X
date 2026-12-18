@@ -6,6 +6,12 @@ export enum Permission {
   PROFILE_UPDATE_OWN = 'profile:update:own',
   ACCOUNT_DEACTIVATE_OWN = 'account:deactivate:own',
 
+  // Notifications & device registration
+  NOTIFICATION_READ_OWN = 'notification:read:own',
+  NOTIFICATION_MANAGE_OWN = 'notification:manage:own',
+  NOTIFICATION_PREFERENCES_MANAGE = 'notification:preferences:manage',
+  NOTIFICATION_DEVICE_MANAGE = 'notification:device:manage',
+
   // User Management (Admin)
   USERS_READ_ALL = 'users:read:all',
   USERS_READ_DETAIL = 'users:read:detail',
@@ -43,4 +49,3 @@ export enum Permission {
   AUDIT_READ = 'audit:read',
   SYSTEM_SETTINGS_MANAGE = 'system:settings:manage',
 }
-

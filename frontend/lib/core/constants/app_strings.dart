@@ -29,7 +29,7 @@ class AppStrings {
   static const String emailLabel = 'Email';
   static const String passwordLabel = 'Password';
 
-  // Onboarding slides (no Wallet / EcoCoins)
+  // Onboarding slides
   static const String onboarding1Title = 'Cleaner Neighborhoods';
   static const String onboarding1Subtitle =
       'Sort plastic, paper, metal, organic, and electronic waste cleanly from home or business.';

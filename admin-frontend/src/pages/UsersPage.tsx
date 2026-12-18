@@ -1,14 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Search, UserCheck, UserX, ShieldAlert, Eye } from 'lucide-react';
+import { useOutletContext, useSearchParams } from 'react-router-dom';
+import { Eye, ShieldAlert, UserCheck, UserX } from 'lucide-react';
 import { adminApi } from '../lib/api';
 import { useToast } from '../context/ToastContext';
-import {
-  AccountStatus,
-  PaginatedMeta,
-  UserRecord,
-  UserRole,
-} from '../types/api';
+import { AccountStatus, PaginatedMeta, UserRecord, UserRole } from '../types/api';
 import {
   EmptyPanel,
   ErrorPanel,
@@ -19,6 +14,7 @@ import {
   formatDate,
   formatRole,
 } from '../components/ui';
+import { AdminLayoutContext } from '../components/AdminLayout';
 
 type ActionModalState =
   | { type: 'approve'; user: UserRecord }
@@ -28,17 +24,15 @@ type ActionModalState =
   | null;
 
 export const UsersPage: React.FC = () => {
+  const { search } = useOutletContext<AdminLayoutContext>();
   const [searchParams, setSearchParams] = useSearchParams();
   const { showToast } = useToast();
 
-  const [role, setRole] = useState<UserRole | ''>(
-    (searchParams.get('role') as UserRole) || ''
-  );
+  const [role, setRole] = useState<UserRole | ''>((searchParams.get('role') as UserRole) || '');
   const [status, setStatus] = useState<AccountStatus | ''>(
     (searchParams.get('status') as AccountStatus) || ''
   );
-  const [searchInput, setSearchInput] = useState(searchParams.get('search') || '');
-  const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
+  const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
 
   const [users, setUsers] = useState<UserRecord[]>([]);
@@ -56,6 +50,14 @@ export const UsersPage: React.FC = () => {
   const [notesOrReason, setNotesOrReason] = useState('');
   const [zoneInput, setZoneInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setPage(1);
+      setSearchQuery(search.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -81,12 +83,6 @@ export const UsersPage: React.FC = () => {
     load();
   }, [load]);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setPage(1);
-    setSearchQuery(searchInput.trim());
-  };
-
   const openActionModal = (modal: ActionModalState) => {
     setNotesOrReason('');
     setZoneInput(modal?.user.zoneOrSubcity || '');
@@ -102,8 +98,8 @@ export const UsersPage: React.FC = () => {
     }
   };
 
-  const handleConfirmAction = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleConfirmAction = async (event: React.FormEvent) => {
+    event.preventDefault();
     if (!actionModal) return;
 
     const trimmed = notesOrReason.trim();
@@ -147,79 +143,65 @@ export const UsersPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">User Management & Approvals</h1>
-        <p className="text-sm text-slate-500">
-          Inspect user accounts, verify collector/company registrations, and manage account states.
-        </p>
+    <div>
+      <div className="rx-page-header">
+        <div>
+          <h1 className="rx-title">User Management</h1>
+          <p className="rx-subtitle">
+            Inspect user accounts, verify collector/company registrations, and manage account states.
+          </p>
+        </div>
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
-        <form onSubmit={handleSearchSubmit} className="min-w-[220px] flex-1">
-          <label className="mb-1 block text-xs font-semibold text-slate-600">Search</label>
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Name, email, or phone..."
-                className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-emerald-600 focus:outline-none"
-              />
-            </div>
-            <button
-              type="submit"
-              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+      <div className="rx-filter-row">
+        <div className="flex items-end gap-2">
+          <div>
+            <label className="rx-label" htmlFor="user-role-filter">
+              Role
+            </label>
+            <select
+              id="user-role-filter"
+              aria-label="Filter by role"
+              value={role}
+              onChange={(event) => {
+                setRole(event.target.value as UserRole | '');
+                setPage(1);
+              }}
+              className="rx-select w-[150px]"
             >
-              Search
-            </button>
+              <option value="">All Roles</option>
+              <option value="customer">Customer</option>
+              <option value="kebele_collector">Kebele Collector</option>
+              <option value="community_collector">Community Collector</option>
+              <option value="company">Company</option>
+              <option value="admin">Admin</option>
+            </select>
           </div>
-        </form>
-
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-slate-600">Role</label>
-          <select
-            aria-label="Filter by role"
-            value={role}
-            onChange={(e) => {
-              const next = e.target.value as UserRole | '';
-              setRole(next);
-              setPage(1);
-            }}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emerald-600 focus:outline-none"
-          >
-            <option value="">All Roles</option>
-            <option value="customer">Customer</option>
-            <option value="kebele_collector">Kebele Collector</option>
-            <option value="community_collector">Community Collector</option>
-            <option value="company">Company</option>
-            <option value="admin">Admin</option>
-          </select>
+          <div>
+            <label className="rx-label" htmlFor="user-status-filter">
+              Status
+            </label>
+            <select
+              id="user-status-filter"
+              aria-label="Filter by status"
+              value={status}
+              onChange={(event) => {
+                const next = event.target.value as AccountStatus | '';
+                setStatus(next);
+                setPage(1);
+                setSearchParams(next ? { status: next } : {});
+              }}
+              className="rx-select w-[145px]"
+            >
+              <option value="">All Statuses</option>
+              <option value="PENDING_APPROVAL">Pending Approval</option>
+              <option value="ACTIVE">Active</option>
+              <option value="SUSPENDED">Suspended</option>
+              <option value="REJECTED">Rejected</option>
+            </select>
+          </div>
         </div>
-
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-slate-600">Status</label>
-          <select
-            aria-label="Filter by status"
-            value={status}
-            onChange={(e) => {
-              const next = e.target.value as AccountStatus | '';
-              setStatus(next);
-              setPage(1);
-              setSearchParams(next ? { status: next } : {});
-            }}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emerald-600 focus:outline-none"
-          >
-            <option value="">All Statuses</option>
-            <option value="PENDING_APPROVAL">Pending Approval</option>
-            <option value="ACTIVE">Active</option>
-            <option value="SUSPENDED">Suspended</option>
-            <option value="REJECTED">Rejected</option>
-          </select>
-        </div>
+        <span className="text-[10px] text-muted">{meta.total} results</span>
       </div>
 
       {error && <ErrorPanel message={error} onRetry={load} />}
@@ -232,83 +214,79 @@ export const UsersPage: React.FC = () => {
           subtitle="Try clearing the search query or adjusting the role/status filters."
         />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rx-table-wrap">
+          <div className="rx-table-scroll">
+            <table className="rx-table">
+              <thead>
                 <tr>
-                  <th className="px-4 py-3">User / Organization</th>
-                  <th className="px-4 py-3">Role</th>
-                  <th className="px-4 py-3">Zone / Reg</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  <th>User / Organization</th>
+                  <th>Role</th>
+                  <th>Zone / Reg</th>
+                  <th>Status</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {users.map((u) => (
-                  <tr key={u.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-900">
-                        {u.companyName || u.fullName}
+              <tbody>
+                {users.map((user) => (
+                  <tr key={user.id}>
+                    <td className="max-w-[210px]">
+                      <p className="truncate rx-cell-primary" title={user.companyName || user.fullName}>
+                        {user.companyName || user.fullName}
                       </p>
-                      <p className="text-xs text-slate-500">
-                        {u.email} • {u.phoneNumber}
+                      <p className="truncate rx-cell-secondary" title={`${user.email} • ${user.phoneNumber}`}>
+                        {user.email} • {user.phoneNumber}
                       </p>
                     </td>
-                    <td className="px-4 py-3 text-xs font-medium text-slate-700">
-                      {formatRole(u.role)}
+                    <td>{formatRole(user.role)}</td>
+                    <td>{user.zoneOrSubcity || user.registrationNumber || '—'}</td>
+                    <td>
+                      <StatusBadge value={user.status} />
                     </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">
-                      {u.zoneOrSubcity || u.registrationNumber || '—'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge value={u.status} />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap justify-end gap-1.5">
+                    <td className="whitespace-nowrap text-right">
+                      <div className="inline-flex gap-1.5">
                         <button
                           type="button"
-                          onClick={() => openDetail(u.id)}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                          onClick={() => openDetail(user.id)}
+                          className="rx-button-secondary px-2 py-1"
                         >
-                          <Eye className="h-3.5 w-3.5" />
+                          <Eye className="h-3 w-3" />
                           View
                         </button>
-                        {u.status === 'PENDING_APPROVAL' && (
+                        {user.status === 'PENDING_APPROVAL' && (
                           <>
                             <button
                               type="button"
-                              onClick={() => openActionModal({ type: 'approve', user: u })}
-                              className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                              onClick={() => openActionModal({ type: 'approve', user })}
+                              className="rx-button px-2 py-1"
                             >
-                              <UserCheck className="h-3.5 w-3.5" />
+                              <UserCheck className="h-3 w-3" />
                               Approve
                             </button>
                             <button
                               type="button"
-                              onClick={() => openActionModal({ type: 'reject', user: u })}
-                              className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+                              onClick={() => openActionModal({ type: 'reject', user })}
+                              className="rx-button-secondary border-[#F2D2D5] px-2 py-1 text-[#9A3F4C] hover:bg-[#FDECEF]"
                             >
-                              <UserX className="h-3.5 w-3.5" />
+                              <UserX className="h-3 w-3" />
                               Reject
                             </button>
                           </>
                         )}
-                        {u.status === 'ACTIVE' && u.role !== 'admin' && (
+                        {user.status === 'ACTIVE' && user.role !== 'admin' && (
                           <button
                             type="button"
-                            onClick={() => openActionModal({ type: 'suspend', user: u })}
-                            className="inline-flex items-center gap-1 rounded-md border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-800 hover:bg-orange-100"
+                            onClick={() => openActionModal({ type: 'suspend', user })}
+                            className="rx-button-secondary border-[#F0D8C2] px-2 py-1 text-[#8A5A2B] hover:bg-[#FFF3E8]"
                           >
-                            <ShieldAlert className="h-3.5 w-3.5" />
+                            <ShieldAlert className="h-3 w-3" />
                             Suspend
                           </button>
                         )}
-                        {u.status === 'SUSPENDED' && (
+                        {user.status === 'SUSPENDED' && (
                           <button
                             type="button"
-                            onClick={() => openActionModal({ type: 'reactivate', user: u })}
-                            className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                            onClick={() => openActionModal({ type: 'reactivate', user })}
+                            className="rx-button-secondary px-2 py-1"
                           >
                             Reactivate
                           </button>
@@ -324,7 +302,6 @@ export const UsersPage: React.FC = () => {
         </div>
       )}
 
-      {/* User Detail Modal */}
       <Modal
         open={Boolean(detailUser)}
         title={detailUser?.companyName || detailUser?.fullName || 'User Details'}
@@ -332,30 +309,24 @@ export const UsersPage: React.FC = () => {
         onClose={() => setDetailUser(null)}
       >
         {detailUser && (
-          <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+          <dl className="rx-form-grid">
             <DetailField label="Full Name" value={detailUser.fullName} />
             <DetailField label="Phone Number" value={detailUser.phoneNumber} />
             <DetailField label="Role" value={formatRole(detailUser.role)} />
             <div>
-              <dt className="text-xs font-medium text-slate-500">Account Status</dt>
+              <dt className="rx-detail-label">Account Status</dt>
               <dd className="mt-1">
                 <StatusBadge value={detailUser.status} />
               </dd>
             </div>
             <DetailField label="Zone / Subcity" value={detailUser.zoneOrSubcity || '—'} />
-            <DetailField
-              label="Registration Number"
-              value={detailUser.registrationNumber || '—'}
-            />
+            <DetailField label="Registration Number" value={detailUser.registrationNumber || '—'} />
             <DetailField label="Created" value={formatDate(detailUser.createdAt)} />
-            <DetailField
-              label="Last Reviewed"
-              value={formatDate(detailUser.approvalInfo?.reviewedAt)}
-            />
+            <DetailField label="Last Reviewed" value={formatDate(detailUser.approvalInfo?.reviewedAt)} />
             {detailUser.approvalInfo?.decisionNotes && (
               <div className="sm:col-span-2">
-                <dt className="text-xs font-medium text-slate-500">Review Notes</dt>
-                <dd className="mt-1 rounded-lg bg-slate-50 p-2.5 text-xs text-slate-700">
+                <dt className="rx-detail-label">Review Notes</dt>
+                <dd className="mt-1 rounded border border-line bg-canvas p-2 text-[10px] text-ink">
                   {detailUser.approvalInfo.decisionNotes}
                 </dd>
               </div>
@@ -364,7 +335,6 @@ export const UsersPage: React.FC = () => {
         )}
       </Modal>
 
-      {/* Action Confirmation Modal */}
       <Modal
         open={Boolean(actionModal)}
         title={
@@ -384,24 +354,25 @@ export const UsersPage: React.FC = () => {
         onClose={() => setActionModal(null)}
       >
         {actionModal && (
-          <form onSubmit={handleConfirmAction} className="space-y-4">
+          <form onSubmit={handleConfirmAction} className="space-y-3">
             {actionModal.type === 'approve' && (
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                <label htmlFor="zone-input" className="rx-label">
                   Assigned Zone / Subcity (optional)
                 </label>
                 <input
+                  id="zone-input"
                   type="text"
                   value={zoneInput}
-                  onChange={(e) => setZoneInput(e.target.value)}
+                  onChange={(event) => setZoneInput(event.target.value)}
                   placeholder="e.g. Bole, Yeka"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                  className="rx-input h-8 w-full"
                 />
               </div>
             )}
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="action-note" className="rx-label">
                 {actionModal.type === 'approve'
                   ? 'Decision Notes (optional)'
                   : actionModal.type === 'reactivate'
@@ -409,30 +380,31 @@ export const UsersPage: React.FC = () => {
                   : 'Reason (required)'}
               </label>
               <textarea
+                id="action-note"
                 rows={3}
                 value={notesOrReason}
-                onChange={(e) => setNotesOrReason(e.target.value)}
+                onChange={(event) => setNotesOrReason(event.target.value)}
                 placeholder="Enter justification for audit trail..."
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                className="rx-input h-auto w-full py-2"
               />
             </div>
 
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setActionModal(null)}
-                className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="rx-button-secondary"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className={`rounded-lg px-4 py-2 text-xs font-semibold text-white disabled:opacity-60 ${
+                className={
                   actionModal.type === 'reject' || actionModal.type === 'suspend'
-                    ? 'bg-red-600 hover:bg-red-700'
-                    : 'bg-emerald-600 hover:bg-emerald-700'
-                }`}
+                    ? 'rx-button bg-[#9A3F4C] hover:bg-[#843440]'
+                    : 'rx-button'
+                }
               >
                 {submitting ? 'Submitting...' : 'Confirm'}
               </button>
@@ -446,7 +418,7 @@ export const UsersPage: React.FC = () => {
 
 const DetailField: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   <div>
-    <dt className="text-xs font-medium text-slate-500">{label}</dt>
-    <dd className="mt-0.5 font-medium text-slate-900">{value}</dd>
+    <dt className="rx-detail-label">{label}</dt>
+    <dd className="rx-detail-value">{value}</dd>
   </div>
 );

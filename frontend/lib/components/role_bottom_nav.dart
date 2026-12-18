@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/app_strings.dart';
+import '../core/network/api_logger.dart';
 import '../core/routing/app_router.dart';
 import '../features/auth/providers/auth_provider.dart';
 
 /// Role-aware bottom navigation bar shared across all four Flutter roles.
-/// Never links to Wallet/EcoCoins and never routes collectors or companies
-/// back to the Customer home screen.
+/// Each role receives only the destinations supported by its workspace.
 class RoleBottomNav extends StatelessWidget {
   final int currentIndex;
   final String? roleOverride;
@@ -29,33 +29,37 @@ class RoleBottomNav extends StatelessWidget {
     final safeIndex = currentIndex.clamp(0, tabs.length - 1);
     final accent = _accentForRole(role);
 
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.border, width: 1)),
-      ),
-      child: BottomNavigationBar(
-        currentIndex: safeIndex,
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: AppColors.surface,
-        selectedItemColor: accent,
-        unselectedItemColor: AppColors.textMuted,
-        selectedLabelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-        unselectedLabelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-        elevation: 0,
-        onTap: (index) {
-          if (index == safeIndex) return;
-          Navigator.pushReplacementNamed(context, tabs[index].route);
-        },
-        items: tabs
-            .map(
-              (tab) => BottomNavigationBarItem(
-                icon: Icon(tab.icon),
-                activeIcon: Icon(tab.activeIcon),
-                label: tab.label,
-              ),
-            )
-            .toList(),
+    return SafeArea(
+      top: false,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          border: Border(top: BorderSide(color: AppColors.border, width: 1)),
+        ),
+        child: BottomNavigationBar(
+          currentIndex: safeIndex,
+          type: BottomNavigationBarType.fixed,
+          backgroundColor: AppColors.surface,
+          selectedItemColor: accent,
+          unselectedItemColor: AppColors.textMuted,
+          selectedLabelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+          unselectedLabelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
+          elevation: 0,
+          onTap: (index) {
+            if (index == safeIndex) return;
+            ApiLogger.navigation('Role $role navigating to ${tabs[index].route}.');
+            Navigator.pushReplacementNamed(context, tabs[index].route);
+          },
+          items: tabs
+              .map(
+                (tab) => BottomNavigationBarItem(
+                  icon: Icon(tab.icon, size: 22),
+                  activeIcon: Icon(tab.activeIcon, size: 23),
+                  label: tab.label,
+                ),
+              )
+              .toList(),
+        ),
       ),
     );
   }

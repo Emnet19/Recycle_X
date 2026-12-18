@@ -88,7 +88,7 @@ class _CollectorAssignmentsPageState extends State<CollectorAssignmentsPage> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          padding: responsivePagePadding(context),
           children: [
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,

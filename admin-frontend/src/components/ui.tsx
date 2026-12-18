@@ -1,20 +1,20 @@
 import React from 'react';
-import { AlertCircle, ChevronLeft, ChevronRight, Inbox, Loader2, X } from 'lucide-react';
+import { AlertCircle, ChevronLeft, ChevronRight, Loader2, X } from 'lucide-react';
 import { PaginatedMeta } from '../types/api';
 
 const STATUS_STYLES: Record<string, string> = {
-  ACTIVE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  COMPLETED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  PENDING_APPROVAL: 'bg-amber-50 text-amber-800 border-amber-200',
-  PENDING: 'bg-amber-50 text-amber-800 border-amber-200',
-  ASSIGNED: 'bg-sky-50 text-sky-700 border-sky-200',
-  ACCEPTED: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-  IN_PROGRESS: 'bg-violet-50 text-violet-700 border-violet-200',
-  SUSPENDED: 'bg-orange-50 text-orange-800 border-orange-200',
-  REJECTED: 'bg-red-50 text-red-700 border-red-200',
-  CANCELLED: 'bg-slate-100 text-slate-600 border-slate-200',
-  EMERGENCY: 'bg-red-50 text-red-700 border-red-200',
-  SCHEDULED: 'bg-slate-100 text-slate-700 border-slate-200',
+  ACTIVE: 'border-[#CFE7DC] bg-[#EAF6F0] text-[#2F6F55]',
+  COMPLETED: 'border-[#CFE7DC] bg-[#EAF6F0] text-[#2F6F55]',
+  PENDING_APPROVAL: 'border-[#F0DFA8] bg-[#FFF7DA] text-[#806015]',
+  PENDING: 'border-[#F0DFA8] bg-[#FFF7DA] text-[#806015]',
+  ASSIGNED: 'border-[#D6E7DA] bg-[#EDF6EF] text-[#3A7150]',
+  ACCEPTED: 'border-[#DDD9EE] bg-[#F2EFFA] text-brand',
+  IN_PROGRESS: 'border-[#DDD9EE] bg-[#F2EFFA] text-brand',
+  SUSPENDED: 'border-[#F0D8C2] bg-[#FFF3E8] text-[#8A5A2B]',
+  REJECTED: 'border-[#F2D2D5] bg-[#FDECEF] text-[#9A3F4C]',
+  CANCELLED: 'border-line bg-canvas text-muted',
+  EMERGENCY: 'border-[#F2D2D5] bg-[#FDECEF] text-[#9A3F4C]',
+  SCHEDULED: 'border-line bg-canvas text-muted',
 };
 
 export const ROLE_LABELS: Record<string, string> = {
@@ -43,13 +43,25 @@ export function formatDate(value?: string): string {
   });
 }
 
+export function formatRelativeTime(value?: string): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+  if (seconds < 60) return 'just now';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 export const StatusBadge: React.FC<{ value: string }> = ({ value }) => {
-  const cls =
-    STATUS_STYLES[value] ?? 'bg-slate-100 text-slate-700 border-slate-200';
+  const cls = STATUS_STYLES[value] ?? 'border-line bg-canvas text-muted';
   return (
-    <span
-      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold tracking-tight ${cls}`}
-    >
+    <span className={`rx-badge ${cls}`} title={value.replace(/_/g, ' ')}>
       {value.replace(/_/g, ' ')}
     </span>
   );
@@ -58,9 +70,9 @@ export const StatusBadge: React.FC<{ value: string }> = ({ value }) => {
 export const LoadingPanel: React.FC<{ label?: string }> = ({
   label = 'Loading data...',
 }) => (
-  <div className="flex items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white p-10 text-sm text-slate-500">
-    <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
-    <span>{label}</span>
+  <div className="rx-empty flex items-center justify-center gap-2">
+    <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" />
+    <span className="rx-empty-subtitle">{label}</span>
   </div>
 );
 
@@ -70,17 +82,17 @@ export const ErrorPanel: React.FC<{ message: string; onRetry?: () => void }> = (
 }) => (
   <div
     role="alert"
-    className="flex flex-col items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 sm:flex-row sm:items-center"
+    className="mb-3 flex items-center justify-between gap-3 rounded border border-[#F2D2D5] bg-[#FDECEF] px-3 py-2 text-[11px] text-[#8E3D49]"
   >
-    <div className="flex items-center gap-2.5">
-      <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+    <div className="flex items-center gap-2">
+      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
       <span>{message}</span>
     </div>
     {onRetry && (
       <button
         type="button"
         onClick={onRetry}
-        className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-800 hover:bg-red-100"
+        className="rounded border border-[#E8B9C0] bg-white px-2 py-1 text-[10px] font-semibold"
       >
         Retry
       </button>
@@ -92,12 +104,9 @@ export const EmptyPanel: React.FC<{ title: string; subtitle: string }> = ({
   title,
   subtitle,
 }) => (
-  <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white px-6 py-12 text-center">
-    <div className="mb-3 rounded-full bg-slate-100 p-3 text-slate-500">
-      <Inbox className="h-5 w-5" />
-    </div>
-    <p className="text-sm font-semibold text-slate-900">{title}</p>
-    <p className="mt-1 max-w-sm text-xs text-slate-500">{subtitle}</p>
+  <div className="rx-empty">
+    <p className="rx-empty-title">{title}</p>
+    <p className="rx-empty-subtitle">{subtitle}</p>
   </div>
 );
 
@@ -108,29 +117,29 @@ export const PaginationBar: React.FC<{
   if (meta.total === 0) return null;
   const totalPages = Math.max(1, meta.totalPages || Math.ceil(meta.total / meta.limit));
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-white px-3 py-2 text-[10px] text-muted">
       <span>
-        Showing page <strong className="text-slate-900">{meta.page}</strong> of{' '}
-        <strong className="text-slate-900">{totalPages}</strong> ({meta.total} total)
+        Page <strong className="text-ink">{meta.page}</strong> of{' '}
+        <strong className="text-ink">{totalPages}</strong> ({meta.total} total)
       </span>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <button
           type="button"
           disabled={meta.page <= 1}
           onClick={() => onPageChange(meta.page - 1)}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+          className="rx-button-secondary h-6 px-2 py-0 text-[10px]"
         >
-          <ChevronLeft className="h-3.5 w-3.5" />
+          <ChevronLeft className="h-3 w-3" />
           Previous
         </button>
         <button
           type="button"
           disabled={meta.page >= totalPages}
           onClick={() => onPageChange(meta.page + 1)}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+          className="rx-button-secondary h-6 px-2 py-0 text-[10px]"
         >
           Next
-          <ChevronRight className="h-3.5 w-3.5" />
+          <ChevronRight className="h-3 w-3" />
         </button>
       </div>
     </div>
@@ -147,27 +156,27 @@ export const Modal: React.FC<{
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#24222B]/35 p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-start justify-between border-b border-slate-200 px-5 py-4">
+      <div className="rx-card max-h-[90vh] w-full max-w-lg overflow-y-auto">
+        <div className="flex items-start justify-between border-b border-line px-4 py-3">
           <div>
-            <h2 className="text-base font-bold text-slate-900">{title}</h2>
-            {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+            <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
+            {subtitle && <p className="mt-0.5 text-[10px] text-muted">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="rounded p-1 text-muted hover:bg-canvas hover:text-ink"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="p-4">{children}</div>
       </div>
     </div>
   );

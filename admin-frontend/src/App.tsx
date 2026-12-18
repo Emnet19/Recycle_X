@@ -16,7 +16,7 @@ const RequireAdmin: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   const { user, loading } = useAuth();
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+      <div className="flex min-h-screen items-center justify-center bg-canvas p-6">
         <LoadingPanel label="Verifying administrator session..." />
       </div>
     );
@@ -31,7 +31,7 @@ const GuestOnlyLogin: React.FC = () => {
   const { user, loading } = useAuth();
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+      <div className="flex min-h-screen items-center justify-center bg-canvas p-6">
         <LoadingPanel label="Checking session..." />
       </div>
     );

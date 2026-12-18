@@ -13,23 +13,23 @@ export async function connectDatabase(uri: string = env.MONGO_URI): Promise<void
 
   mongoose.connection.on('error', (err) => {
     logger.error(
-      '❌ DATABASE ERROR | MongoDB connection error:',
+      ' DATABASE ERROR | MongoDB connection error:',
       err instanceof Error ? err.message : 'Unknown DB error',
     );
   });
 
   mongoose.connection.on('disconnected', () => {
-    logger.warn('⚠️ DATABASE DISCONNECTED | MongoDB connection closed or lost.');
+    logger.warn(' DATABASE DISCONNECTED | MongoDB connection closed or lost.');
   });
 
   try {
-    logger.info('⏳ DATABASE CONNECTING | Connecting to MongoDB...');
+    logger.info(' DATABASE CONNECTING | Connecting to MongoDB...');
     await mongoose.connect(uri, {
       serverSelectionTimeoutMS: 5000,
     });
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'Unknown connection error';
-    logger.error(`❌ DATABASE UNAVAILABLE | Failed to connect to MongoDB: ${reason}`);
+    logger.error(` DATABASE UNAVAILABLE | Failed to connect to MongoDB: ${reason}`);
     throw new Error(`Database connection failed: ${reason}`);
   }
 }

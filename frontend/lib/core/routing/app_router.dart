@@ -19,6 +19,8 @@ import '../../features/company/presentation/pages/company_collections_page.dart'
 import '../../features/collection/presentation/pages/schedule_pickup_page.dart';
 import '../../features/collection/presentation/pages/emergency_pickup.dart';
 import '../../features/profile/presentation/pages/profile_page.dart';
+import '../../features/collection/presentation/pages/notifications_page.dart';
+import '../network/api_logger.dart';
 
 /// Named route constants across the four supported Flutter roles.
 class Routes {
@@ -50,6 +52,7 @@ class Routes {
 
   // Shared
   static const String profile = '/profile';
+  static const String notifications = '/notifications';
 }
 
 /// Central role-safe router.
@@ -125,11 +128,21 @@ class AppRouter {
 
       // Collector routes
       case Routes.kebeleCollectorHome:
-      case Routes.collectorHome:
         return _build(
           const _RoleGuard(
             allowedRoles: [AppStrings.roleKebeleCollector],
             child: KebeleCollectorHomePage(),
+          ),
+        );
+
+      case Routes.collectorHome:
+        return _build(
+          const _RoleGuard(
+            allowedRoles: [
+              AppStrings.roleKebeleCollector,
+              AppStrings.roleCommunityCollector,
+            ],
+            child: _CollectorHomeForRole(),
           ),
         );
 
@@ -183,6 +196,19 @@ class AppRouter {
           ),
         );
 
+      case Routes.notifications:
+        return _build(
+          const _RoleGuard(
+            allowedRoles: [
+              AppStrings.roleCustomer,
+              AppStrings.roleKebeleCollector,
+              AppStrings.roleCommunityCollector,
+              AppStrings.roleCompany,
+            ],
+            child: NotificationsPage(),
+          ),
+        );
+
       default:
         return _build(_NotFoundPage(routeName: settings.name ?? '?'));
     }
@@ -191,6 +217,7 @@ class AppRouter {
   /// Resolves the home dashboard strictly from the authenticated user's role.
   /// Never defaults unknown/admin roles to Customer.
   static String homeRouteForRole(String? role) {
+    ApiLogger.navigation('Resolving home route for role ${role ?? '<none>'}.');
     switch (role) {
       case AppStrings.roleCustomer:
         return Routes.customerHome;
@@ -223,6 +250,7 @@ class _RoleGuard extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final role = auth.userRole;
+    ApiLogger.navigation('Route guard checked ${allowedRoles.join(', ')} for role ${role ?? '<none>'}.');
 
     if (role == null) {
       return const LoginPage();
@@ -248,6 +276,18 @@ class _RoleGuard extends StatelessWidget {
       default:
         return _UnsupportedRolePage(role: role);
     }
+  }
+}
+
+class _CollectorHomeForRole extends StatelessWidget {
+  const _CollectorHomeForRole();
+
+  @override
+  Widget build(BuildContext context) {
+    final role = context.watch<AuthProvider>().userRole;
+    return role == AppStrings.roleCommunityCollector
+        ? const CommunityCollectorHomePage()
+        : const KebeleCollectorHomePage();
   }
 }
 

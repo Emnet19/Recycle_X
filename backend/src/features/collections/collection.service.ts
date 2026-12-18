@@ -14,6 +14,11 @@ import { AuditAction } from '../audit/audit-log.model';
 import { AppError } from '../../shared/errors/app-error';
 import { HttpStatus } from '../../constants/http-status.constant';
 import { ErrorCode } from '../../constants/error-codes.constant';
+import {
+  NotificationResourceType,
+  NotificationType,
+} from '../notifications/notification.model';
+import { notificationService } from '../notifications/notification.service';
 
 export interface CreatePickupDto {
   type?: PickupType;
@@ -159,6 +164,64 @@ export class CollectionService {
     }
   }
 
+  private async notifyPickup(
+    pickup: ICollection,
+    recipients: readonly string[],
+    type: NotificationType,
+    title: string,
+    message: string,
+    dedupeKey: string
+  ): Promise<void> {
+    await notificationService.createForUsers(recipients, {
+      type,
+      title,
+      message,
+      relatedResourceId: pickup._id.toString(),
+      relatedResourceType: NotificationResourceType.COLLECTION,
+      dedupeKey,
+    });
+  }
+
+  private async notifyStatusChange(
+    pickup: ICollection,
+    status: PickupStatus,
+    recipients: readonly string[],
+    dedupeKey: string
+  ): Promise<void> {
+    const notification = ({
+      [PickupStatus.ACCEPTED]: {
+        type: NotificationType.PICKUP_ACCEPTED,
+        title: 'Pickup accepted',
+        message: 'Your pickup request has been accepted by the collector.',
+      },
+      [PickupStatus.IN_PROGRESS]: {
+        type: NotificationType.PICKUP_IN_PROGRESS,
+        title: 'Pickup in progress',
+        message: 'Your pickup request is now in progress.',
+      },
+      [PickupStatus.COMPLETED]: {
+        type: NotificationType.PICKUP_COMPLETED,
+        title: 'Pickup completed',
+        message: 'Your pickup request has been completed successfully.',
+      },
+      [PickupStatus.CANCELLED]: {
+        type: NotificationType.PICKUP_CANCELLED,
+        title: 'Pickup cancelled',
+        message: 'Your pickup request has been cancelled.',
+      },
+    } as Partial<Record<PickupStatus, { type: NotificationType; title: string; message: string }>>)[status];
+
+    if (!notification) return;
+    await this.notifyPickup(
+      pickup,
+      recipients,
+      notification.type,
+      notification.title,
+      notification.message,
+      dedupeKey
+    );
+  }
+
   async createPickup(customerId: string, dto: CreatePickupDto): Promise<ICollection> {
     const addressData = {
       street: dto.address.street,
@@ -203,6 +266,15 @@ export class CollectionService {
       targetModel: 'Collection',
       metadata: { type: pickup.type, categories: pickup.categories },
     });
+
+    await this.notifyPickup(
+      pickup,
+      [customerId],
+      NotificationType.PICKUP_CREATED,
+      'Pickup request created',
+      'Your pickup request has been submitted successfully.',
+      `PICKUP_CREATED:${pickup._id.toString()}`
+    );
 
     return pickup;
   }
@@ -255,6 +327,16 @@ export class CollectionService {
       targetModel: 'Collection',
       ...(note ? { metadata: { note } } : {}),
     });
+
+    const recipients = [customerId, pickup.assignedCollectorId?.toString()].filter(
+      (value): value is string => Boolean(value)
+    );
+    await this.notifyStatusChange(
+      pickup,
+      PickupStatus.CANCELLED,
+      recipients,
+      `PICKUP_CANCELLED:${pickupId}`
+    );
 
     return pickup;
   }
@@ -370,6 +452,19 @@ export class CollectionService {
       metadata: { status, ...(options?.actualWeightKg !== undefined && { actualWeightKg: options.actualWeightKg }) },
     });
 
+    if (
+      status === PickupStatus.ACCEPTED ||
+      status === PickupStatus.IN_PROGRESS ||
+      status === PickupStatus.COMPLETED
+    ) {
+      await this.notifyStatusChange(
+        pickup,
+        status,
+        [pickup.customerId.toString()],
+        `PICKUP_${status}:${pickupId}`
+      );
+    }
+
     return pickup;
   }
 
@@ -458,6 +553,16 @@ export class CollectionService {
       await this.ensureActiveCompany(dto.companyId);
     }
 
+    const currentCompanyId = pickup.companyId?.toString();
+    const targetCompanyId = dto.companyId ?? currentCompanyId;
+    if (
+      pickup.status === PickupStatus.ASSIGNED &&
+      pickup.assignedCollectorId?.toString() === dto.collectorId &&
+      currentCompanyId === targetCompanyId
+    ) {
+      return pickup;
+    }
+
     pickup.assignedCollectorId = toObjectId(dto.collectorId);
     if (dto.companyId) {
       pickup.companyId = toObjectId(dto.companyId);
@@ -481,6 +586,15 @@ export class CollectionService {
         ...(dto.companyId && { companyId: dto.companyId }),
       },
     });
+
+    await this.notifyPickup(
+      pickup,
+      [pickup.customerId.toString(), dto.collectorId],
+      NotificationType.PICKUP_ASSIGNED,
+      'Pickup assigned',
+      'A collector has been assigned to your pickup request.',
+      `PICKUP_ASSIGNED:${pickupId}:${dto.collectorId}`
+    );
 
     return pickup;
   }
@@ -543,6 +657,18 @@ export class CollectionService {
       targetModel: 'Collection',
       metadata: { status },
     });
+
+    if (
+      status === PickupStatus.ACCEPTED ||
+      status === PickupStatus.IN_PROGRESS ||
+      status === PickupStatus.COMPLETED ||
+      status === PickupStatus.CANCELLED
+    ) {
+      const recipients = [pickup.customerId.toString(), pickup.assignedCollectorId?.toString()].filter(
+        (value): value is string => Boolean(value)
+      );
+      await this.notifyStatusChange(pickup, status, recipients, `PICKUP_${status}:${pickupId}`);
+    }
 
     return pickup;
   }

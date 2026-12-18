@@ -4,6 +4,7 @@ import '../services/auth_service.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/session_storage.dart';
+import '../../../core/network/api_logger.dart';
 
 /// Authentication state backed by the RecycleX backend and secure session storage.
 class AuthProvider extends ChangeNotifier {
@@ -56,6 +57,7 @@ class AuthProvider extends ChangeNotifier {
       }
       _appUser = restoredUser;
       _error = null;
+      ApiLogger.authState('Session restored for role ${restoredUser.role}.');
       return true;
     } catch (_) {
       _appUser = null;
@@ -70,6 +72,10 @@ class AuthProvider extends ChangeNotifier {
     required String email,
     required String password,
   }) async {
+    // A fresh sign-in must never inherit a previous account's token or role.
+    ApiClient.clearTokens();
+    await SessionStorage.clearSession();
+    _appUser = null;
     _setLoading(true);
     _error = null;
     try {
@@ -90,6 +96,7 @@ class AuthProvider extends ChangeNotifier {
 
       _appUser = authenticatedUser;
       _error = null;
+      ApiLogger.authState('Signed in; authenticated role is ${authenticatedUser.role}.');
       notifyListeners();
       return true;
     } on ApiException catch (e) {
@@ -146,6 +153,7 @@ class AuthProvider extends ChangeNotifier {
 
       _appUser = result.user;
       _error = null;
+      ApiLogger.authState('Registration completed for role ${result.user.role}.');
       notifyListeners();
       return (success: true, requiresApproval: false, assignedRole: result.user.role);
     } on ApiException catch (e) {
@@ -164,6 +172,7 @@ class AuthProvider extends ChangeNotifier {
     try {
       final refreshed = await AuthService.fetchProfile();
       _appUser = refreshed;
+      ApiLogger.authState('Profile refreshed for role ${refreshed.role}.');
       notifyListeners();
     } catch (_) {}
   }
@@ -175,6 +184,7 @@ class AuthProvider extends ChangeNotifier {
     } finally {
       _appUser = null;
       _error = null;
+      ApiLogger.authState('Signed out; local session cleared.');
       _setLoading(false);
     }
   }
