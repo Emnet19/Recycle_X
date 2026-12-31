@@ -30,27 +30,32 @@ class AppStrings {
   static const String passwordLabel = 'Password';
 
   // Onboarding slides
-  static const String onboarding1Title = 'Cleaner Neighborhoods';
+  static const String onboarding1Title = 'Schedule pickups in seconds';
   static const String onboarding1Subtitle =
-      'Sort plastic, paper, metal, organic, and electronic waste cleanly from home or business.';
-  static const String onboarding2Title = 'Scheduled Pickups';
+      'Sort your household recyclables by category and pick a convenient collection time.';
+  static const String onboarding2Title = 'Track your collector live';
   static const String onboarding2Subtitle =
-      'Request scheduled or emergency waste pickups with verified local collection teams.';
-  static const String onboarding3Title = 'Track Every Collection';
+      'Know when your Kebele or Community collector is assigned and on the way to your gate.';
+  static const String onboarding3Title = 'Verified recycling impact';
   static const String onboarding3Subtitle =
-      'Follow each request from assignment through completion with full status transparency.';
+      'Every completed pickup is weighed, logged, and delivered to verified recycling facilities.';
+  static const String getStarted = 'Get started';
+  static const String createAccount = 'Create an account';
+  static const String signInShort = 'Sign in';
 
   // Navigation labels
   static const String navHome = 'Home';
   static const String navPickups = 'Pickups';
+  static const String navHistory = 'History';
+  static const String navAlerts = 'Alerts';
   static const String navAssignments = 'Assignments';
   static const String navDashboard = 'Dashboard';
   static const String navCollections = 'Collections';
   static const String navProfile = 'Profile';
 
   // Common
-  static const String getStarted = 'Get Started';
   static const String skip = 'Skip';
+  static const String next = 'Next';
   static const String submit = 'Submit';
   static const String cancel = 'Cancel';
   static const String save = 'Save';

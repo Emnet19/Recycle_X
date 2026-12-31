@@ -83,7 +83,7 @@ export const CompaniesPage: React.FC = () => {
             Review recycling company registrations, verify licenses, and manage active status.
           </p>
         </div>
-        <span className="text-[10px] text-muted">{companies.length} results</span>
+        <span className="text-[14px] text-muted">{companies.length} results</span>
       </div>
 
       {error && <ErrorPanel message={error} onRetry={load} />}
@@ -137,20 +137,20 @@ export const CompaniesPage: React.FC = () => {
                       <StatusBadge value={company.status} />
                     </td>
                     <td className="whitespace-nowrap text-right">
-                      <div className="inline-flex gap-1.5">
+                      <div className="inline-flex gap-2">
                         {company.status === 'PENDING_APPROVAL' && (
                           <>
                             <button
                               type="button"
                               onClick={() => handleApprove(company)}
-                              className="rx-button px-2 py-1"
+                              className="rx-button-sm-primary"
                             >
                               Verify &amp; Approve
                             </button>
                             <button
                               type="button"
                               onClick={() => handleReject(company)}
-                              className="rx-button-secondary border-[#F2D2D5] px-2 py-1 text-[#9A3F4C] hover:bg-[#FDECEF]"
+                              className="rx-button-sm border-[#F2D2D5] text-[#9A3F4C] hover:bg-[#FDECEF]"
                             >
                               Reject
                             </button>
@@ -160,7 +160,7 @@ export const CompaniesPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => handleSuspendToggle(company)}
-                            className="rx-button-secondary px-2 py-1"
+                            className="rx-button-sm"
                           >
                             {company.status === 'ACTIVE' ? 'Suspend' : 'Reactivate'}
                           </button>

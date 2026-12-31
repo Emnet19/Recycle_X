@@ -94,13 +94,13 @@ export const CollectorsPage: React.FC = () => {
             Kebele and Community collector rosters, approval status, and active pickup assignments.
           </p>
         </div>
-        <div className="inline-flex rounded border border-line bg-white p-0.5">
+        <div className="inline-flex rounded-md border border-line bg-white p-1">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setRoleFilter(tab.id)}
-              className={`rounded px-2 py-1 text-[10px] font-medium transition-colors ${
+              className={`rounded px-3 py-1.5 text-[14px] font-medium transition-colors ${
                 roleFilter === tab.id
                   ? 'bg-brand-tint text-brand'
                   : 'text-muted hover:bg-canvas hover:text-ink'
@@ -154,12 +154,12 @@ export const CollectorsPage: React.FC = () => {
                       <StatusBadge value={collector.status} />
                     </td>
                     <td className="whitespace-nowrap text-right">
-                      <div className="inline-flex gap-1.5">
+                      <div className="inline-flex gap-2">
                         {collector.status === 'PENDING_APPROVAL' && (
                           <button
                             type="button"
                             onClick={() => handleApprove(collector)}
-                            className="rx-button px-2 py-1"
+                            className="rx-button-sm-primary"
                           >
                             Approve
                           </button>
@@ -167,7 +167,7 @@ export const CollectorsPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => inspectAssignments(collector)}
-                          className="rx-button-secondary px-2 py-1"
+                          className="rx-button-sm"
                         >
                           Assignments
                         </button>
@@ -194,15 +194,15 @@ export const CollectorsPage: React.FC = () => {
         {pickupsLoading ? (
           <LoadingPanel label="Loading assigned pickups..." />
         ) : collectorPickups.length === 0 ? (
-          <p className="py-6 text-center text-[10px] text-muted">
+          <p className="py-8 text-center text-[14px] text-muted">
             No pickups are currently assigned to this collector.
           </p>
         ) : (
-          <ul className="rx-table">
+          <ul className="divide-y divide-line">
             {collectorPickups.map((pickup) => (
               <li
                 key={pickup._id}
-                className="flex items-center justify-between gap-3 border-b border-line py-2 last:border-b-0"
+                className="flex items-center justify-between gap-3 py-3"
               >
                 <div className="min-w-0">
                   <p className="truncate rx-cell-primary">

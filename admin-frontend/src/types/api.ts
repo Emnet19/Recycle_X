@@ -5,6 +5,23 @@ export type UserRole =
   | 'company'
   | 'admin';
 
+export type WebRole = 'admin' | 'kebele_collector' | 'company';
+
+export type AdminCreatableRole = 'kebele_collector' | 'community_collector' | 'company';
+
+export interface AdminCreateUserPayload {
+  role: AdminCreatableRole;
+  fullName: string;
+  email: string;
+  phoneNumber: string;
+  password: string;
+  zoneOrSubcity?: string;
+  companyName?: string;
+  registrationNumber?: string;
+  decisionNotes?: string;
+  requireEmailVerification?: boolean;
+}
+
 export type AccountStatus = 'PENDING_APPROVAL' | 'ACTIVE' | 'SUSPENDED' | 'REJECTED';
 
 export interface ApprovalInfo {
@@ -35,6 +52,22 @@ export interface UserStatsResponse {
   totalUsers: number;
   byRole: Record<UserRole, number>;
   byStatus: Record<AccountStatus, number>;
+}
+
+export interface CompanyProfile {
+  id: string;
+  email: string;
+  role: UserRole;
+  status: AccountStatus;
+  fullName: string;
+  phoneNumber: string;
+  zoneOrSubcity?: string;
+  companyName?: string;
+  registrationNumber?: string;
+  isEmailVerified?: boolean;
+  isPhoneVerified?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export type PickupType = 'SCHEDULED' | 'EMERGENCY';

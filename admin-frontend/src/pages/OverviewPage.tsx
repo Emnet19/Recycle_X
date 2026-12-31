@@ -8,6 +8,7 @@ import {
   UserStatsResponse,
 } from '../types/api';
 import { ErrorPanel, LoadingPanel, formatDate, formatRelativeTime } from '../components/ui';
+import { UserDistributionChart } from '../components/Charts';
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -81,7 +82,7 @@ export const OverviewPage: React.FC = () => {
       const [uStats, pStats, activityResponse, pickupResponse] = await Promise.all([
         adminApi.getUserStats(),
         adminApi.getPickupStats(),
-        adminApi.listAuditLogs({ page: 1, limit: 5 }),
+        adminApi.listAuditLogs({ page: 1, limit: 6 }),
         adminApi.listPickups({ page: 1, limit: 100 }),
       ]);
       setUserStats(uStats);
@@ -102,14 +103,6 @@ export const OverviewPage: React.FC = () => {
   const weeklyData = useMemo(() => buildWeeklyData(recentPickups), [recentPickups]);
   const weeklyHasData = weeklyData.some((point) => point.completed + point.pending > 0);
   const chartMax = Math.max(1, ...weeklyData.map((point) => Math.max(point.completed, point.pending)));
-  const completedTotal = weeklyData.reduce((sum, point) => sum + point.completed, 0);
-  const pendingTotal = weeklyData.reduce((sum, point) => sum + point.pending, 0);
-  const donutTotal = completedTotal + pendingTotal;
-  const donutCircumference = 2 * Math.PI * 10;
-  const completedDash = donutTotal
-    ? (completedTotal / donutTotal) * donutCircumference
-    : 0;
-  const pendingDash = donutTotal ? (pendingTotal / donutTotal) * donutCircumference : 0;
 
   return (
     <div>
@@ -120,9 +113,14 @@ export const OverviewPage: React.FC = () => {
             Operational summary across households, collectors, and recycling companies.
           </p>
         </div>
-        <Link to="/users?status=PENDING_APPROVAL" className="rx-button">
-          Review pending approvals
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button type="button" onClick={load} className="rx-button-secondary">
+            Refresh
+          </button>
+          <Link to="/admin/users?status=PENDING_APPROVAL" className="rx-button">
+            Review pending approvals
+          </Link>
+        </div>
       </div>
 
       {error && <ErrorPanel message={error} onRetry={load} />}
@@ -132,7 +130,7 @@ export const OverviewPage: React.FC = () => {
       ) : (
         userStats && (
           <>
-            <div className="rx-stats-grid mb-2.5">
+            <div className="rx-stats-grid mb-5">
               <StatCard
                 label="Total Users"
                 value={userStats.totalUsers}
@@ -164,151 +162,144 @@ export const OverviewPage: React.FC = () => {
               />
             </div>
 
-            <div className="rx-overview-grid">
+            <div className="rx-overview-grid mb-5">
+              <UserDistributionChart
+                stats={userStats}
+                loading={loading}
+                error={error}
+                onRetry={load}
+              />
+
               <section className="rx-panel" aria-labelledby="weekly-pickup-heading">
                 <div className="rx-panel-header">
                   <div>
                     <h2 id="weekly-pickup-heading" className="rx-panel-title">
-                      Weekly pickup volume
+                      Weekly Pickup Volume
                     </h2>
                     <p className="rx-panel-subtitle">
-                      Completed vs. pending pickup requests (last 7 days)
+                      Completed vs. active requests (last 7 days)
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-                      <circle cx="12" cy="12" r="10" fill="none" stroke="#EEE8F6" strokeWidth="4" />
-                      {donutTotal > 0 && (
-                        <>
-                          <circle
-                            cx="12"
-                            cy="12"
-                            r="10"
-                            fill="none"
-                            stroke="#54258C"
-                            strokeWidth="4"
-                            strokeDasharray={`${completedDash} ${donutCircumference}`}
-                            transform="rotate(-90 12 12)"
-                          />
-                          <circle
-                            cx="12"
-                            cy="12"
-                            r="10"
-                            fill="none"
-                            stroke="#C9B6E4"
-                            strokeWidth="4"
-                            strokeDasharray={`${pendingDash} ${donutCircumference}`}
-                            strokeDashoffset={-completedDash}
-                            transform="rotate(-90 12 12)"
-                          />
-                        </>
-                      )}
-                    </svg>
-                    <span className="rounded bg-brand-tint px-2 py-0.5 text-[10px] font-semibold text-brand">
-                      {pickupStats?.totalPickups ?? 0} total
-                    </span>
-                  </div>
+                  <span className="rounded-md bg-brand-tint px-3 py-1 text-[14px] font-semibold text-brand">
+                    {pickupStats?.totalPickups ?? 0} total
+                  </span>
                 </div>
-                <div className="px-3 pb-3 pt-4">
+                <div className="px-5 pb-5 pt-4">
                   {weeklyHasData ? (
                     <>
-                      <div className="mb-2 flex items-center justify-center">
+                      <div className="mb-4 flex items-center justify-center">
                         <div className="rx-chart-legend">
                           <span>
-                            <span className="rx-chart-dot mr-1 bg-brand" />
+                            <span className="rx-chart-dot mr-1.5 bg-brand" />
                             Completed
                           </span>
                           <span>
-                            <span className="rx-chart-dot mr-1 bg-[#C9B6E4]" />
-                            Pending
+                            <span className="rx-chart-dot mr-1.5 bg-[#C9B6E4]" />
+                            Pending / Active
                           </span>
                         </div>
                       </div>
-                      <div className="flex h-[96px] items-end justify-around gap-2">
+                      <div className="flex h-[180px] items-end justify-around gap-3">
                         {weeklyData.map((point) => (
                           <div
                             key={`${point.label}-${point.completed}-${point.pending}`}
                             className="flex h-full min-w-0 flex-1 flex-col items-center justify-end"
                           >
-                            <div className="flex h-[78px] items-end gap-[3px]">
+                            <div className="flex h-[142px] items-end gap-1.5">
                               <div className="flex flex-col items-center justify-end">
-                                <span className="mb-0.5 text-[8px] font-semibold text-brand">
+                                <span className="mb-1 text-[12px] font-semibold text-brand">
                                   {point.completed || ''}
                                 </span>
                                 <div
-                                  className="w-2 rounded-t-sm bg-brand"
+                                  className="w-3.5 rounded-t bg-brand"
                                   style={{
                                     height: `${Math.max(
-                                      point.completed ? 3 : 0,
-                                      (point.completed / chartMax) * 74
+                                      point.completed ? 6 : 0,
+                                      (point.completed / chartMax) * 116
                                     )}px`,
                                   }}
                                   title={`${point.label}: ${point.completed} completed`}
                                 />
                               </div>
                               <div className="flex flex-col items-center justify-end">
-                                <span className="mb-0.5 text-[8px] font-semibold text-[#8F72B6]">
+                                <span className="mb-1 text-[12px] font-semibold text-[#8F72B6]">
                                   {point.pending || ''}
                                 </span>
                                 <div
-                                  className="w-2 rounded-t-sm bg-[#C9B6E4]"
+                                  className="w-3.5 rounded-t bg-[#C9B6E4]"
                                   style={{
                                     height: `${Math.max(
-                                      point.pending ? 3 : 0,
-                                      (point.pending / chartMax) * 74
+                                      point.pending ? 6 : 0,
+                                      (point.pending / chartMax) * 116
                                     )}px`,
                                   }}
-                                  title={`${point.label}: ${point.pending} pending`}
+                                  title={`${point.label}: ${point.pending} active/pending`}
                                 />
                               </div>
                             </div>
-                            <span className="mt-1.5 text-[9px] text-muted">{point.label}</span>
+                            <span className="mt-2 text-[13px] font-medium text-muted">
+                              {point.label}
+                            </span>
                           </div>
                         ))}
                       </div>
                     </>
                   ) : (
-                    <div className="flex h-[112px] items-center justify-center text-[10px] text-muted">
+                    <div className="flex h-[210px] items-center justify-center text-[15px] text-muted">
                       No pickup activity recorded in the last 7 days.
                     </div>
                   )}
                 </div>
               </section>
-
-              <section className="rx-panel" aria-labelledby="activity-heading">
-                <div className="rx-panel-header">
-                  <h2 id="activity-heading" className="rx-panel-title">
-                    Recent platform activity
-                  </h2>
-                </div>
-                {activities.length === 0 ? (
-                  <p className="px-3 py-8 text-center text-[10px] text-muted">
-                    No recent activity recorded.
-                  </p>
-                ) : (
-                  <ul>
-                    {activities.map((log) => (
-                      <li
-                        key={log._id}
-                        className="flex items-start justify-between gap-3 border-b border-line px-3 py-2 last:border-b-0"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-[11px] font-semibold text-ink" title={log.action}>
-                            {activityTitle(log.action)}
-                          </p>
-                          <p className="mt-0.5 truncate text-[10px] text-muted" title={formatDate(log.createdAt)}>
-                            {activityDescription(log)}
-                          </p>
-                        </div>
-                        <span className="shrink-0 text-[9px] text-muted" title={formatDate(log.createdAt)}>
-                          {formatRelativeTime(log.createdAt)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
             </div>
+
+            <section className="rx-panel" aria-labelledby="activity-heading">
+              <div className="rx-panel-header">
+                <div>
+                  <h2 id="activity-heading" className="rx-panel-title">
+                    Recent Platform Activity
+                  </h2>
+                  <p className="rx-panel-subtitle">
+                    Latest security and operational events from the audit log
+                  </p>
+                </div>
+                <Link to="/admin/audit-logs" className="rx-link">
+                  View audit trail
+                </Link>
+              </div>
+              {activities.length === 0 ? (
+                <p className="px-5 py-10 text-center text-[15px] text-muted">
+                  No recent activity recorded.
+                </p>
+              ) : (
+                <ul>
+                  {activities.map((log) => (
+                    <li
+                      key={log._id}
+                      className="flex items-start justify-between gap-4 border-b border-line px-5 py-3.5 last:border-b-0"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-[15px] font-semibold text-ink" title={log.action}>
+                          {activityTitle(log.action)}
+                        </p>
+                        <p
+                          className="mt-0.5 truncate text-[14px] text-muted"
+                          title={formatDate(log.createdAt)}
+                        >
+                          {activityDescription(log)}
+                        </p>
+                      </div>
+                      <span
+                        className="shrink-0 text-[13px] text-muted"
+                        title={formatDate(log.createdAt)}
+                      >
+                        {formatRelativeTime(log.createdAt)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           </>
         )
       )}

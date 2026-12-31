@@ -34,6 +34,7 @@ export interface SanitizedAuthUser {
   fullName: string;
   phoneNumber: string;
   status: AccountStatus;
+  isEmailVerified: boolean;
   zoneOrSubcity?: string;
   companyName?: string;
   registrationNumber?: string;
@@ -42,6 +43,7 @@ export interface SanitizedAuthUser {
 export interface RegisterResult {
   user: SanitizedAuthUser;
   requiresApproval: boolean;
+  requiresEmailVerification: boolean;
   tokens?: AuthTokens;
 }
 

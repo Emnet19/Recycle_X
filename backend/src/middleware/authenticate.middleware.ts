@@ -36,7 +36,9 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     }
 
     // Verify user existence, tokenVersion, and account status from MongoDB (zero-trust claims)
-    const user = await UserModel.findById(payload.id).select('email role status tokenVersion');
+    const user = await UserModel.findById(payload.id).select(
+      'email role status tokenVersion isEmailVerified'
+    );
     if (!user) {
       throw new AppError('Authenticated user no longer exists.', HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED);
     }
@@ -46,6 +48,14 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
         'Session has been invalidated. Please log in again.',
         HttpStatus.UNAUTHORIZED,
         ErrorCode.TOKEN_INVALID
+      );
+    }
+
+    if (!user.isEmailVerified) {
+      throw new AppError(
+        'Email verification is required before accessing this account.',
+        HttpStatus.FORBIDDEN,
+        ErrorCode.ACCOUNT_INACTIVE
       );
     }
 

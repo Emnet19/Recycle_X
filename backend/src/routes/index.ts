@@ -10,10 +10,14 @@ import { collectionRoutes } from '../features/collections/collection.routes';
 import { companyRoutes } from '../features/company/company.routes';
 import { notificationRoutes } from '../features/notifications/notification.routes';
 import { swaggerSpec } from '../docs/swagger.config';
-import { authRateLimiter } from '../middleware/rate-limit.middleware';
+import {
+  authRateLimiter,
+  emailVerificationRateLimiter,
+} from '../middleware/rate-limit.middleware';
 
 export interface ApiRouterOptions {
   authLimiter?: typeof authRateLimiter;
+  emailVerificationLimiter?: typeof emailVerificationRateLimiter;
 }
 
 export function createApiRouter(options: ApiRouterOptions = {}): Router {
@@ -42,7 +46,13 @@ export function createApiRouter(options: ApiRouterOptions = {}): Router {
   );
 
   // ── Day 1 Core Security & Account Routes ─────────────────────────────────────
-  router.use('/auth', createAuthRouter(options.authLimiter ?? authRateLimiter));
+  router.use(
+    '/auth',
+    createAuthRouter(
+      options.authLimiter ?? authRateLimiter,
+      options.emailVerificationLimiter ?? emailVerificationRateLimiter
+    )
+  );
   router.use('/users', userRoutes);
   router.use('/roles', roleRoutes);
   router.use('/audit', auditRoutes);

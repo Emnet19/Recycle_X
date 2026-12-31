@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { authService } from './auth.service';
 import { passwordResetService } from './password-reset.service';
+import { emailVerificationService } from './email-verification.service';
 import { ApiResponse } from '../../shared/utils/api-response';
 
 function extractRequestMeta(req: Request) {
@@ -15,6 +16,30 @@ export class AuthController {
     try {
       const result = await passwordResetService.requestReset(
         req.body.email as string,
+        extractRequestMeta(req)
+      );
+      ApiResponse.success(res, result, result.message);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async resendEmailVerification(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await emailVerificationService.requestVerification(
+        req.body.email as string,
+        extractRequestMeta(req)
+      );
+      ApiResponse.success(res, result, result.message);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async verifyEmail(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await emailVerificationService.verifyEmail(
+        req.body.token as string,
         extractRequestMeta(req)
       );
       ApiResponse.success(res, result, result.message);
@@ -51,7 +76,11 @@ export class AuthController {
   async register(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const result = await authService.register(req.body, extractRequestMeta(req));
-      const message = result.requiresApproval
+      const message = result.requiresEmailVerification
+        ? result.requiresApproval
+          ? 'Account registered successfully. Verify your email; administrator approval is still required before access is granted.'
+          : 'Account registered successfully. Please verify your email address before logging in.'
+        : result.requiresApproval
         ? 'Account registered successfully and is pending administrator approval.'
         : 'Account created successfully. Welcome to RecycleX!';
       ApiResponse.created(res, result, message);

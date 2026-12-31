@@ -84,3 +84,15 @@ export const passwordResetSchema = z
     newPassword: strongPasswordSchema,
   })
   .strict();
+
+export const emailVerificationTokenSchema = z
+  .object({
+    token: z.string().trim().min(32).max(200),
+  })
+  .strict();
+
+export const resendEmailVerificationSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().email('Invalid email address format.'),
+  })
+  .strict();

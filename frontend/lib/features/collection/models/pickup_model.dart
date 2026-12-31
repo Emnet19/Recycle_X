@@ -32,9 +32,11 @@ class PickupModel {
   final String? notes;
   final String? customerName;
   final String? customerPhone;
+  final String? collectorId;
   final String? collectorName;
   final String? collectorPhone;
   final String? collectorZone;
+  final String? collectorRole;
   final String? companyName;
   final List<PickupStatusHistoryEntry> statusHistory;
   final DateTime? completedAt;
@@ -54,9 +56,11 @@ class PickupModel {
     this.notes,
     this.customerName,
     this.customerPhone,
+    this.collectorId,
     this.collectorName,
     this.collectorPhone,
     this.collectorZone,
+    this.collectorRole,
     this.companyName,
     this.statusHistory = const [],
     this.completedAt,
@@ -70,6 +74,9 @@ class PickupModel {
     final collector = json['assignedCollectorId'] is Map
         ? (json['assignedCollectorId'] as Map).cast<String, dynamic>()
         : null;
+    final rawCollectorId = collector != null
+        ? (collector['_id'] ?? collector['id'])?.toString()
+        : (json['assignedCollectorId'] is String ? json['assignedCollectorId'].toString() : null);
     final company =
         json['companyId'] is Map ? (json['companyId'] as Map).cast<String, dynamic>() : null;
     final rawHistory = json['statusHistory'] as List? ?? const [];
@@ -98,9 +105,11 @@ class PickupModel {
       notes: json['notes']?.toString(),
       customerName: customer?['fullName']?.toString(),
       customerPhone: customer?['phoneNumber']?.toString(),
+      collectorId: rawCollectorId,
       collectorName: collector?['fullName']?.toString(),
       collectorPhone: collector?['phoneNumber']?.toString(),
       collectorZone: collector?['zoneOrSubcity']?.toString(),
+      collectorRole: collector?['role']?.toString(),
       companyName: company?['companyName']?.toString() ?? company?['fullName']?.toString(),
       statusHistory: rawHistory
           .whereType<Map>()
@@ -111,6 +120,15 @@ class PickupModel {
     );
   }
 
+  /// Short uppercase reference code derived from the MongoDB document ID.
+  String get shortRef {
+    final cleaned = id.trim();
+    if (cleaned.isEmpty) return '#RX-NEW';
+    final suffix =
+        cleaned.length > 4 ? cleaned.substring(cleaned.length - 4).toUpperCase() : cleaned.toUpperCase();
+    return '#RX-$suffix';
+  }
+
   String get addressLabel {
     final parts = [street, subcity, if (kebele != null && kebele!.isNotEmpty) kebele!]
         .where((p) => p.trim().isNotEmpty)
@@ -118,6 +136,43 @@ class PickupModel {
     return parts.join(', ');
   }
 
-  String get categoryLabel =>
-      categories.where((c) => c.isNotEmpty).map((c) => c[0].toUpperCase() + c.substring(1)).join(', ');
+  static String formatCategoryName(String raw) {
+    switch (raw.trim().toLowerCase()) {
+      case 'plastic':
+        return 'Plastic & PET';
+      case 'paper':
+        return 'Paper & Cardboard';
+      case 'metal':
+        return 'Glass & Metal';
+      case 'organic':
+        return 'Organic Waste';
+      case 'electronic':
+        return 'Electronics';
+      default:
+        final trimmed = raw.trim();
+        if (trimmed.isEmpty) return '';
+        return trimmed[0].toUpperCase() + trimmed.substring(1);
+    }
+  }
+
+  String get categoryLabel => categories
+      .where((c) => c.trim().isNotEmpty)
+      .map((c) => c.trim()[0].toUpperCase() + c.trim().substring(1))
+      .join(', ');
+
+  String get friendlyCategoryLabel {
+    final formatted = categories
+        .map(formatCategoryName)
+        .where((label) => label.isNotEmpty)
+        .toList();
+    return formatted.isEmpty ? 'Pickup Request' : formatted.join(' & ');
+  }
+
+  double? get effectiveWeightKg => actualWeightKg ?? estimatedWeightKg;
+
+  String? get formattedEffectiveWeight {
+    final w = effectiveWeightKg;
+    if (w == null) return null;
+    return w == w.roundToDouble() ? '${w.toInt()} kg' : '${w.toStringAsFixed(1)} kg';
+  }
 }

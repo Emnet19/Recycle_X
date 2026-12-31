@@ -86,7 +86,7 @@ export const AuditLogsPage: React.FC = () => {
           </p>
         </div>
         <button type="button" onClick={load} className="rx-button-secondary">
-          <RefreshCw className="h-3 w-3" />
+          <RefreshCw className="h-4 w-4" />
           Refresh
         </button>
       </div>
@@ -105,7 +105,7 @@ export const AuditLogsPage: React.FC = () => {
                 setActionFilter(event.target.value);
                 setPage(1);
               }}
-              className="rx-select w-[150px]"
+              className="rx-select w-[220px]"
             >
               <option value="">All Actions</option>
               {AUDIT_ACTIONS.filter(Boolean).map((action) => (
@@ -127,7 +127,7 @@ export const AuditLogsPage: React.FC = () => {
                 setOutcomeFilter(event.target.value);
                 setPage(1);
               }}
-              className="rx-select w-[110px]"
+              className="rx-select w-[150px]"
             >
               <option value="">All Outcomes</option>
               <option value="true">Success</option>
@@ -135,7 +135,7 @@ export const AuditLogsPage: React.FC = () => {
             </select>
           </div>
         </div>
-        <span className="text-[10px] text-muted">{meta.total} results</span>
+        <span className="text-[14px] text-muted">{meta.total} results</span>
       </div>
 
       {error && <ErrorPanel message={error} onRetry={load} />}

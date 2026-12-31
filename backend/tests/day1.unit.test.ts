@@ -57,6 +57,18 @@ interface MockSessionRecord {
   save: () => Promise<MockSessionRecord>;
 }
 
+interface MockVerificationTokenRecord {
+  _id: Types.ObjectId;
+  userId: Types.ObjectId;
+  tokenHash: string;
+  expiresAt: Date;
+  usedAt?: Date;
+  revokedAt?: Date;
+  revokedReason?: string;
+  claimId?: string;
+  claimExpiresAt?: Date;
+}
+
 interface MockRoleChangeRecord {
   _id: Types.ObjectId;
   targetUserId: Types.ObjectId;
@@ -77,6 +89,8 @@ const state = vi.hoisted(() => ({
   roles: [] as Array<{ name: string; description: string; permissions: string[]; isSystem: boolean }>,
   roleRequests: [] as MockRoleChangeRecord[],
   audits: [] as Array<Record<string, unknown>>,
+  verificationTokens: [] as MockVerificationTokenRecord[],
+  sentVerificationTokens: [] as string[],
 }));
 
 function wrapQuery<T>(value: T) {
@@ -226,6 +240,100 @@ vi.mock('../src/features/auth/refresh-session.model', () => {
   return { RefreshSessionModel };
 });
 
+vi.mock('../src/features/auth/email-verification-token.model', () => {
+  const matches = (record: MockVerificationTokenRecord, filter: Record<string, unknown>): boolean =>
+    Object.entries(filter).every(([key, value]) => {
+      if (key === '$or') {
+        return (value as Array<Record<string, unknown>>).some((candidate) => matches(record, candidate));
+      }
+      if (key === '_id') {
+        if (value && typeof value === 'object' && '$ne' in value) {
+          return record._id.toString() !== String((value as { $ne: unknown }).$ne);
+        }
+        return record._id.toString() === String(value);
+      }
+      if (key === 'userId') return record.userId.toString() === String(value);
+      if (key === 'usedAt' || key === 'revokedAt') {
+        return value === null ? record[key] === undefined : record[key] === value;
+      }
+      if (key === 'claimId') {
+        if (value && typeof value === 'object' && '$exists' in value) {
+          return ((value as { $exists: boolean }).$exists ? record.claimId !== undefined : record.claimId === undefined);
+        }
+        return value === null ? record.claimId === undefined : record.claimId === value;
+      }
+      if (key === 'claimExpiresAt' && value && typeof value === 'object' && '$lte' in value) {
+        return Boolean(record.claimExpiresAt && record.claimExpiresAt <= (value as { $lte: Date }).$lte);
+      }
+      if (key === 'expiresAt' && value && typeof value === 'object' && '$gt' in value) {
+        return record.expiresAt > (value as { $gt: Date }).$gt;
+      }
+      return (record as unknown as Record<string, unknown>)[key] === value;
+    });
+
+  const EmailVerificationTokenModel = {
+    create: async (doc: Record<string, unknown>) => {
+      const record: MockVerificationTokenRecord = {
+        _id: new Types.ObjectId(),
+        userId: doc.userId as Types.ObjectId,
+        tokenHash: doc.tokenHash as string,
+        expiresAt: doc.expiresAt as Date,
+      };
+      state.verificationTokens.push(record);
+      return record;
+    },
+    updateMany: async (filter: Record<string, unknown>, update: Record<string, unknown>) => {
+      let modifiedCount = 0;
+      for (const record of state.verificationTokens) {
+        if (matches(record, filter)) {
+          if (update.$set) Object.assign(record, update.$set);
+          if (update.$unset) {
+            for (const key of Object.keys(update.$unset as Record<string, unknown>)) delete record[key as keyof MockVerificationTokenRecord];
+          }
+          modifiedCount += 1;
+        }
+      }
+      return { modifiedCount };
+    },
+    updateOne: async (filter: Record<string, unknown>, update: Record<string, unknown>) => {
+      const record = state.verificationTokens.find((candidate) => matches(candidate, filter));
+      if (record) {
+        if (update.$set) Object.assign(record, update.$set);
+        if (update.$unset) {
+          for (const key of Object.keys(update.$unset as Record<string, unknown>)) delete record[key as keyof MockVerificationTokenRecord];
+        }
+      }
+      return { modifiedCount: record ? 1 : 0 };
+    },
+    findOne: (filter: Record<string, unknown>) =>
+      wrapQuery(state.verificationTokens.find((record) => matches(record, filter)) ?? null),
+    findOneAndUpdate: async (
+      filter: Record<string, unknown>,
+      update: Record<string, unknown>
+    ) => {
+      const record = state.verificationTokens.find((candidate) => matches(candidate, filter)) ?? null;
+      if (record) {
+        if (update.$set) Object.assign(record, update.$set);
+        if (update.$unset) {
+          for (const key of Object.keys(update.$unset as Record<string, unknown>)) delete record[key as keyof MockVerificationTokenRecord];
+        }
+      }
+      return record;
+    },
+  };
+  return { EmailVerificationTokenModel };
+});
+
+vi.mock('../src/features/auth/email.service', () => ({
+  emailService: {
+    sendPasswordResetEmail: vi.fn(async () => undefined),
+    sendEmailVerificationEmail: vi.fn(async (message: { verificationUrl: string }) => {
+      const token = new URL(message.verificationUrl).searchParams.get('token');
+      if (token) state.sentVerificationTokens.push(token);
+    }),
+  },
+}));
+
 vi.mock('../src/features/roles/role.model', () => {
   const RoleModel = {
     updateOne: async (filter: { name: string }, update: { $setOnInsert: Record<string, unknown> }) => {
@@ -276,6 +384,11 @@ vi.mock('../src/features/audit/audit-log.model', () => {
     ROLE_CHANGE_REJECTED: 'ROLE_CHANGE_REJECTED',
     ACCOUNT_STATUS_CHANGED: 'ACCOUNT_STATUS_CHANGED',
     PROFILE_UPDATED: 'PROFILE_UPDATED',
+    EMAIL_VERIFICATION_REQUESTED: 'EMAIL_VERIFICATION_REQUESTED',
+    EMAIL_VERIFICATION_RESEND_REQUESTED: 'EMAIL_VERIFICATION_RESEND_REQUESTED',
+    EMAIL_VERIFICATION_DELIVERY_FAILED: 'EMAIL_VERIFICATION_DELIVERY_FAILED',
+    EMAIL_VERIFICATION_FAILED: 'EMAIL_VERIFICATION_FAILED',
+    EMAIL_VERIFIED: 'EMAIL_VERIFIED',
   };
   const AuditLogModel = {
     create: async (doc: Record<string, unknown>) => {
@@ -291,12 +404,16 @@ vi.mock('../src/features/audit/audit-log.model', () => {
 import { loadEnv } from '../src/config/env.config';
 import { connectDatabase } from '../src/database/connection';
 import { createApp } from '../src/app';
-import { createAuthRateLimiter } from '../src/middleware/rate-limit.middleware';
+import {
+  createAuthRateLimiter,
+  createEmailVerificationRateLimiter,
+} from '../src/middleware/rate-limit.middleware';
 import { AccountStatus } from '../src/features/users/user.types';
 import { UserRole } from '../src/constants/roles.constant';
 import { seedInitialAdmin } from '../src/scripts/seed-admin';
 import { roleService } from '../src/features/roles/role.service';
 import { JwtSecurity } from '../src/security/jwt.security';
+import { emailVerificationService } from '../src/features/auth/email-verification.service';
 
 const STRONG_PASSWORD = 'RecycleX@2026!Strong';
 
@@ -309,6 +426,8 @@ describe('RecycleX Backend — Day 1 Security & Auth Verification (Unit + HTTP)'
     state.roles.length = 0;
     state.roleRequests.length = 0;
     state.audits.length = 0;
+    state.verificationTokens.length = 0;
+    state.sentVerificationTokens.length = 0;
     await roleService.seedDefaultRoles();
   });
 
@@ -364,9 +483,11 @@ describe('RecycleX Backend — Day 1 Security & Auth Verification (Unit + HTTP)'
 
     expect(res.status).toBe(201);
     expect(res.body.data.requiresApproval).toBe(false);
-    expect(res.body.data.user.status).toBe(AccountStatus.ACTIVE);
+    expect(res.body.data.requiresEmailVerification).toBe(true);
+    expect(res.body.data.user.status).toBe(AccountStatus.PENDING_EMAIL_VERIFICATION);
+    expect(res.body.data.user.isEmailVerified).toBe(false);
     expect(res.body.data.user.passwordHash).toBeUndefined();
-    expect(res.body.data.tokens.accessToken).toBeTruthy();
+    expect(res.body.data.tokens).toBeUndefined();
 
     expect(state.users).toHaveLength(1);
     expect(state.users[0].passwordHash.startsWith('$argon2id$')).toBe(true);
@@ -422,6 +543,17 @@ describe('RecycleX Backend — Day 1 Security & Auth Verification (Unit + HTTP)'
       role: UserRole.CUSTOMER,
     });
 
+    const blockedLogin = await request(app).post('/api/v1/auth/login').send({
+      email: 'sara@recyclex.test',
+      password: STRONG_PASSWORD,
+    });
+    expect(blockedLogin.status).toBe(403);
+
+    const verified = await request(app)
+      .post('/api/v1/auth/email-verification/verify')
+      .send({ token: state.sentVerificationTokens[0] });
+    expect(verified.status).toBe(200);
+
     const loginRes = await request(app).post('/api/v1/auth/login').send({
       email: 'sara@recyclex.test',
       password: STRONG_PASSWORD,
@@ -464,6 +596,11 @@ describe('RecycleX Backend — Day 1 Security & Auth Verification (Unit + HTTP)'
     expect(collectorReg.body.data.user.status).toBe(AccountStatus.PENDING_APPROVAL);
     expect(collectorReg.body.data.tokens).toBeUndefined();
 
+    const verified = await request(app)
+      .post('/api/v1/auth/email-verification/verify')
+      .send({ token: state.sentVerificationTokens[0] });
+    expect(verified.status).toBe(200);
+
     const pendingLogin = await request(app).post('/api/v1/auth/login').send({
       email: 'kebele@recyclex.test',
       password: STRONG_PASSWORD,
@@ -492,7 +629,16 @@ describe('RecycleX Backend — Day 1 Security & Auth Verification (Unit + HTTP)'
       role: UserRole.CUSTOMER,
     });
 
-    const firstRefresh = reg.body.data.tokens.refreshToken;
+    await request(app)
+      .post('/api/v1/auth/email-verification/verify')
+      .send({ token: state.sentVerificationTokens[0] });
+
+    const login = await request(app).post('/api/v1/auth/login').send({
+      email: 'dawit@recyclex.test',
+      password: STRONG_PASSWORD,
+    });
+
+    const firstRefresh = login.body.data.tokens.refreshToken;
     const rotated = await request(app)
       .post('/api/v1/auth/refresh-token')
       .send({ refreshToken: firstRefresh });
@@ -514,12 +660,12 @@ describe('RecycleX Backend — Day 1 Security & Auth Verification (Unit + HTTP)'
     expect(revokedChild.status).toBe(401);
 
     // Re-login, verify /auth/me, then logout
-    const login = await request(app).post('/api/v1/auth/login').send({
+    const activeLogin = await request(app).post('/api/v1/auth/login').send({
       email: 'dawit@recyclex.test',
       password: STRONG_PASSWORD,
     });
-    const activeAccess = login.body.data.tokens.accessToken;
-    const activeRefresh = login.body.data.tokens.refreshToken;
+    const activeAccess = activeLogin.body.data.tokens.accessToken;
+    const activeRefresh = activeLogin.body.data.tokens.refreshToken;
 
     const meBefore = await request(app)
       .get('/api/v1/auth/me')
@@ -559,7 +705,14 @@ describe('RecycleX Backend — Day 1 Security & Auth Verification (Unit + HTTP)'
       password: STRONG_PASSWORD,
       role: UserRole.CUSTOMER,
     });
-    const custToken = custReg.body.data.tokens.accessToken;
+    await request(app)
+      .post('/api/v1/auth/email-verification/verify')
+      .send({ token: state.sentVerificationTokens[0] });
+    const custLogin = await request(app).post('/api/v1/auth/login').send({
+      email: 'cust@recyclex.test',
+      password: STRONG_PASSWORD,
+    });
+    const custToken = custLogin.body.data.tokens.accessToken;
 
     const forbiddenPending = await request(app)
       .get('/api/v1/users/pending')
@@ -648,5 +801,321 @@ describe('RecycleX Backend — Day 1 Security & Auth Verification (Unit + HTTP)'
       password: 'WrongPassword@123!',
     });
     expect(limited.status).toBe(429);
+  });
+
+  it('10. verifies email tokens securely, supports generic resend, and rate-limits verification attempts', async () => {
+    const verificationApp = createApp({
+      authLimiter: createAuthRateLimiter(200),
+      emailVerificationLimiter: createEmailVerificationRateLimiter(50),
+    });
+    await request(verificationApp).post('/api/v1/auth/register').send({
+      fullName: 'Verification Customer',
+      email: 'verify@recyclex.test',
+      phoneNumber: '+251911123456',
+      password: STRONG_PASSWORD,
+      role: UserRole.CUSTOMER,
+    });
+
+    const firstToken = state.sentVerificationTokens[0];
+    const firstStoredToken = state.verificationTokens[0];
+    expect(firstStoredToken.tokenHash).toHaveLength(64);
+    expect(firstStoredToken.tokenHash).not.toBe(firstToken);
+
+    const invalid = await request(verificationApp)
+      .post('/api/v1/auth/email-verification/verify')
+      .send({ token: 'a'.repeat(43) });
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.message).toBe('This email-verification link is invalid or has expired.');
+
+    const unknownResend = await request(verificationApp)
+      .post('/api/v1/auth/email-verification/resend')
+      .send({ email: 'unknown@recyclex.test' });
+    const knownResend = await request(verificationApp)
+      .post('/api/v1/auth/email-verification/resend')
+      .send({ email: 'verify@recyclex.test' });
+    expect(unknownResend.status).toBe(200);
+    expect(knownResend.status).toBe(200);
+    expect(unknownResend.body.message).toBe(knownResend.body.message);
+
+    const secondToken = state.sentVerificationTokens[1];
+    const superseded = await request(verificationApp)
+      .post('/api/v1/auth/email-verification/verify')
+      .send({ token: firstToken });
+    expect(superseded.status).toBe(400);
+
+    const verified = await request(verificationApp)
+      .post('/api/v1/auth/email-verification/verify')
+      .send({ token: secondToken });
+    expect(verified.status).toBe(200);
+
+    const reused = await request(verificationApp)
+      .post('/api/v1/auth/email-verification/verify')
+      .send({ token: secondToken });
+    expect(reused.status).toBe(400);
+    expect(state.users[0].status).toBe(AccountStatus.ACTIVE);
+    expect(state.users[0].isEmailVerified).toBe(true);
+
+    await request(verificationApp).post('/api/v1/auth/register').send({
+      fullName: 'Expired Verification Customer',
+      email: 'expired-verify@recyclex.test',
+      phoneNumber: '+251911123457',
+      password: STRONG_PASSWORD,
+      role: UserRole.CUSTOMER,
+    });
+    const expiredToken = state.sentVerificationTokens[2];
+    state.verificationTokens[2].expiresAt = new Date(Date.now() - 1000);
+    const expired = await request(verificationApp)
+      .post('/api/v1/auth/email-verification/verify')
+      .send({ token: expiredToken });
+    expect(expired.status).toBe(400);
+
+    const limitedApp = createApp({
+      authLimiter: createAuthRateLimiter(200),
+      emailVerificationLimiter: createEmailVerificationRateLimiter(2),
+    });
+    for (let i = 0; i < 2; i++) {
+      const res = await request(limitedApp)
+        .post('/api/v1/auth/email-verification/resend')
+        .send({ email: 'nobody@recyclex.test' });
+      expect(res.status).toBe(200);
+    }
+    const rateLimited = await request(limitedApp)
+      .post('/api/v1/auth/email-verification/resend')
+      .send({ email: 'nobody@recyclex.test' });
+    expect(rateLimited.status).toBe(429);
+  });
+
+  it('11. allows only one concurrent verification request to claim a token', async () => {
+    await request(app).post('/api/v1/auth/register').send({
+      fullName: 'Concurrent Verification Customer',
+      email: 'concurrent-verify@recyclex.test',
+      phoneNumber: '+251911123458',
+      password: STRONG_PASSWORD,
+      role: UserRole.CUSTOMER,
+    });
+
+    const token = state.sentVerificationTokens[0];
+    const user = state.users[0];
+    const originalSave = user.save;
+    let saveCalls = 0;
+    let releaseSave!: () => void;
+    let signalClaimed!: () => void;
+    const saveGate = new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    });
+    const claimed = new Promise<void>((resolve) => {
+      signalClaimed = resolve;
+    });
+
+    user.save = async () => {
+      saveCalls += 1;
+      signalClaimed();
+      await saveGate;
+      return user;
+    };
+
+    const firstVerification = emailVerificationService.verifyEmail(token);
+    await claimed;
+
+    await expect(emailVerificationService.verifyEmail(token)).rejects.toMatchObject({
+      statusCode: 400,
+    });
+
+    releaseSave();
+    await expect(firstVerification).resolves.toMatchObject({
+      message: 'Email verified successfully. You can now log in.',
+    });
+
+    expect(saveCalls).toBe(1);
+    expect(state.users[0].status).toBe(AccountStatus.ACTIVE);
+    expect(state.users[0].isEmailVerified).toBe(true);
+    expect(state.verificationTokens[0].usedAt).toBeInstanceOf(Date);
+    expect(state.verificationTokens[0].claimId).toBeUndefined();
+    user.save = originalSave;
+  });
+
+  it('12. releases a claimed token after activation failure and allows recovery', async () => {
+    await request(app).post('/api/v1/auth/register').send({
+      fullName: 'Recovery Verification Customer',
+      email: 'recovery-verify@recyclex.test',
+      phoneNumber: '+251911123459',
+      password: STRONG_PASSWORD,
+      role: UserRole.CUSTOMER,
+    });
+
+    const token = state.sentVerificationTokens[0];
+    const user = state.users[0];
+    const originalSave = user.save;
+    user.save = async () => {
+      user.isEmailVerified = false;
+      user.status = AccountStatus.PENDING_EMAIL_VERIFICATION;
+      throw new Error('simulated activation failure');
+    };
+
+    await expect(emailVerificationService.verifyEmail(token)).rejects.toMatchObject({
+      statusCode: 500,
+    });
+    expect(user.isEmailVerified).toBe(false);
+    expect(user.status).toBe(AccountStatus.PENDING_EMAIL_VERIFICATION);
+    expect(state.verificationTokens[0].usedAt).toBeUndefined();
+    expect(state.verificationTokens[0].claimId).toBeUndefined();
+
+    user.save = originalSave;
+    await expect(emailVerificationService.verifyEmail(token)).resolves.toMatchObject({
+      message: 'Email verified successfully. You can now log in.',
+    });
+    expect(user.isEmailVerified).toBe(true);
+    expect(user.status).toBe(AccountStatus.ACTIVE);
+    expect(state.verificationTokens[0].usedAt).toBeInstanceOf(Date);
+  });
+
+  it('13. keeps Kebele Collector, Community Collector, and Company accounts pending after email verification', async () => {
+    const registrations = [
+      {
+        role: UserRole.KEBELE_COLLECTOR,
+        email: 'kebele-verified@recyclex.test',
+        phoneNumber: '+251911123460',
+      },
+      {
+        role: UserRole.COMMUNITY_COLLECTOR,
+        email: 'community-verified@recyclex.test',
+        phoneNumber: '+251911123461',
+      },
+      {
+        role: UserRole.COMPANY,
+        email: 'company-verified@recyclex.test',
+        phoneNumber: '+251911123462',
+        companyName: 'Verified Company',
+      },
+    ];
+
+    for (const registration of registrations) {
+      const response = await request(app).post('/api/v1/auth/register').send({
+        fullName: `${registration.role} User`,
+        ...registration,
+        password: STRONG_PASSWORD,
+      });
+      expect(response.status).toBe(201);
+      expect(response.body.data.user.status).toBe(AccountStatus.PENDING_APPROVAL);
+    }
+
+    const tokens = [...state.sentVerificationTokens];
+    for (let index = 0; index < registrations.length; index += 1) {
+      await expect(emailVerificationService.verifyEmail(tokens[index])).resolves.toMatchObject({
+        message: 'Email verified successfully. You can now log in.',
+      });
+      const user = state.users[index];
+      expect(user.isEmailVerified).toBe(true);
+      expect(user.status).toBe(AccountStatus.PENDING_APPROVAL);
+    }
+  });
+
+  it('14. allows Admin to create Kebele Collector, Community Collector, and Company accounts securely while blocking non-admins', async () => {
+    await seedInitialAdmin({
+      INITIAL_ADMIN_EMAIL: 'admin-create@recyclex.test',
+      INITIAL_ADMIN_PASSWORD: STRONG_PASSWORD,
+      INITIAL_ADMIN_FULL_NAME: 'Primary Admin',
+      INITIAL_ADMIN_PHONE: '+251911990000',
+    });
+
+    const adminLogin = await request(app).post('/api/v1/auth/login').send({
+      email: 'admin-create@recyclex.test',
+      password: STRONG_PASSWORD,
+    });
+    expect(adminLogin.status).toBe(200);
+    const adminToken = adminLogin.body.data.tokens.accessToken as string;
+
+    const kebeleRes = await request(app)
+      .post('/api/v1/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        role: UserRole.KEBELE_COLLECTOR,
+        fullName: 'Kebele Admin Created',
+        email: 'admin-kebele@recyclex.test',
+        phoneNumber: '+251911990001',
+        zoneOrSubcity: 'Bole',
+        password: STRONG_PASSWORD,
+      });
+    expect(kebeleRes.status).toBe(201);
+    expect(kebeleRes.body.data.role).toBe(UserRole.KEBELE_COLLECTOR);
+    expect(kebeleRes.body.data.status).toBe(AccountStatus.ACTIVE);
+    expect(kebeleRes.body.data.isEmailVerified).toBe(true);
+
+    const communityRes = await request(app)
+      .post('/api/v1/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        role: UserRole.COMMUNITY_COLLECTOR,
+        fullName: 'Community Admin Created',
+        email: 'admin-community@recyclex.test',
+        phoneNumber: '+251911990002',
+        zoneOrSubcity: 'Yeka',
+        password: STRONG_PASSWORD,
+      });
+    expect(communityRes.status).toBe(201);
+    expect(communityRes.body.data.role).toBe(UserRole.COMMUNITY_COLLECTOR);
+
+    const companyRes = await request(app)
+      .post('/api/v1/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        role: UserRole.COMPANY,
+        fullName: 'Company Rep',
+        companyName: 'Addis Recovery PLC',
+        registrationNumber: 'REG-2026-88',
+        zoneOrSubcity: 'Kirkos',
+        email: 'admin-company@recyclex.test',
+        phoneNumber: '+251911990003',
+        password: STRONG_PASSWORD,
+      });
+    expect(companyRes.status).toBe(201);
+    expect(companyRes.body.data.role).toBe(UserRole.COMPANY);
+    expect(companyRes.body.data.companyName).toBe('Addis Recovery PLC');
+
+    // Non-admin cannot create accounts
+    const kebeleLogin = await request(app).post('/api/v1/auth/login').send({
+      email: 'admin-kebele@recyclex.test',
+      password: STRONG_PASSWORD,
+    });
+    expect(kebeleLogin.status).toBe(200);
+    const forbidden = await request(app)
+      .post('/api/v1/users')
+      .set('Authorization', `Bearer ${kebeleLogin.body.data.tokens.accessToken}`)
+      .send({
+        role: UserRole.COMPANY,
+        fullName: 'Blocked',
+        companyName: 'Blocked PLC',
+        registrationNumber: 'BLK-1',
+        email: 'blocked@recyclex.test',
+        phoneNumber: '+251911990004',
+        password: STRONG_PASSWORD,
+      });
+    expect(forbidden.status).toBe(403);
+
+    // Reject creating admin or duplicate email
+    const badRole = await request(app)
+      .post('/api/v1/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        role: UserRole.ADMIN,
+        fullName: 'Bad Admin',
+        email: 'bad-admin@recyclex.test',
+        phoneNumber: '+251911990005',
+        password: STRONG_PASSWORD,
+      });
+    expect(badRole.status).toBe(400);
+
+    const dup = await request(app)
+      .post('/api/v1/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        role: UserRole.KEBELE_COLLECTOR,
+        fullName: 'Dup',
+        email: 'admin-kebele@recyclex.test',
+        phoneNumber: '+251911990006',
+        zoneOrSubcity: 'Bole',
+        password: STRONG_PASSWORD,
+      });
+    expect(dup.status).toBe(409);
   });
 });

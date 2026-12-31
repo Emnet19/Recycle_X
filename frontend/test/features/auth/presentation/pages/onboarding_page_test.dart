@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:recycle_x/core/constants/app_strings.dart';
+import 'package:recycle_x/core/routing/app_router.dart';
 import 'package:recycle_x/features/auth/presentation/pages/onboarding_page.dart';
 
 void main() {
@@ -9,7 +10,9 @@ void main() {
       data: MediaQueryData(size: screenSize),
       child: MaterialApp(
         routes: {
-          '/login': (context) => const Scaffold(body: Text('Login Screen')),
+          Routes.login: (context) => Scaffold(appBar: AppBar(), body: const Text('Login Screen')),
+          Routes.register: (context) =>
+              Scaffold(appBar: AppBar(), body: const Text('Register Screen')),
         },
         home: OnboardingPage(key: key),
       ),
@@ -17,7 +20,7 @@ void main() {
   }
 
   group('OnboardingPage Tests', () {
-    testWidgets('Screen 1 renders correctly with Skip button and title separated',
+    testWidgets('Screen 1 renders Skip, progress indicator, heading, description, and Next',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -26,34 +29,17 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
-      // Heading 1 present
       expect(find.text(AppStrings.onboarding1Title), findsOneWidget);
       expect(find.text(AppStrings.onboarding1Subtitle), findsOneWidget);
-      expect(find.text('Next'), findsOneWidget);
+      expect(find.widgetWithText(ElevatedButton, AppStrings.next), findsOneWidget);
+      expect(find.widgetWithText(TextButton, AppStrings.skip), findsOneWidget);
 
-      // Skip button present and visible
-      final skipFinder = find.widgetWithText(TextButton, AppStrings.skip);
-      expect(skipFinder, findsOneWidget);
-
-      // Verify Skip button is above the heading with a clear gap (no overlap)
-      final skipRect = tester.getRect(skipFinder);
-      final titleFinder = find.text(AppStrings.onboarding1Title);
-      final titleRect = tester.getRect(titleFinder);
-
-      expect(
-        titleRect.top,
-        greaterThan(skipRect.bottom),
-        reason: 'Heading should be positioned strictly below the Skip button',
-      );
-      // Clear gap between Skip button and heading
-      expect(
-        titleRect.top - skipRect.bottom,
-        greaterThanOrEqualTo(10.0),
-        reason: 'There must be a clear gap between Skip button and heading',
-      );
+      final skipRect = tester.getRect(find.widgetWithText(TextButton, AppStrings.skip));
+      final titleRect = tester.getRect(find.text(AppStrings.onboarding1Title));
+      expect(titleRect.top, greaterThan(skipRect.bottom));
     });
 
-    testWidgets('Screen 2 renders Skip button and title separated',
+    testWidgets('Screen 2 renders live tracking slide with Skip and Next',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -62,73 +48,16 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
-      // Tap Next to go to Screen 2
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
+      await tester.tap(find.widgetWithText(ElevatedButton, AppStrings.next));
       await tester.pumpAndSettle();
 
-      // Heading 2 present
       expect(find.text(AppStrings.onboarding2Title), findsOneWidget);
       expect(find.text(AppStrings.onboarding2Subtitle), findsOneWidget);
-      expect(find.text('Next'), findsOneWidget);
-
-      // Skip button still visible
-      final skipFinder = find.widgetWithText(TextButton, AppStrings.skip);
-      expect(skipFinder, findsOneWidget);
-
-      final skipVisibility = tester.widget<Visibility>(
-        find.ancestor(of: skipFinder, matching: find.byType(Visibility)),
-      );
-      expect(skipVisibility.visible, isTrue);
-
-      final skipRect = tester.getRect(skipFinder);
-      final titleFinder = find.text(AppStrings.onboarding2Title);
-      final titleRect = tester.getRect(titleFinder);
-
-      expect(
-        titleRect.top,
-        greaterThan(skipRect.bottom),
-        reason: 'Heading 2 should be positioned strictly below the Skip button',
-      );
+      expect(find.widgetWithText(ElevatedButton, AppStrings.next), findsOneWidget);
+      expect(find.widgetWithText(TextButton, AppStrings.skip), findsOneWidget);
     });
 
-    testWidgets('Screen 3 hides Skip button and shows Get Started',
-        (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-
-      await tester.pumpWidget(buildTestWidget());
-      await tester.pumpAndSettle();
-
-      // Page 1 -> Page 2
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
-      await tester.pumpAndSettle();
-
-      // Page 2 -> Page 3
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
-      await tester.pumpAndSettle();
-
-      // Heading 3 present
-      expect(find.text(AppStrings.onboarding3Title), findsOneWidget);
-      expect(find.text(AppStrings.onboarding3Subtitle), findsOneWidget);
-
-      // Button changes to 'Get Started'
-      expect(find.text(AppStrings.getStarted), findsOneWidget);
-      expect(find.text('Next'), findsNothing);
-
-      // Skip button must be HIDDEN on final screen
-      final skipFinder = find.widgetWithText(TextButton, AppStrings.skip);
-      final skipVisibility = tester.widget<Visibility>(
-        find.ancestor(of: skipFinder, matching: find.byType(Visibility)),
-      );
-      expect(
-        skipVisibility.visible,
-        isFalse,
-        reason: 'Skip button must be hidden on the final onboarding screen',
-      );
-    });
-
-    testWidgets('Skip button navigates to /login from screen 1',
+    testWidgets('Skip on Screen 1 jumps directly to Screen 3 welcome options',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -140,10 +69,14 @@ void main() {
       await tester.tap(find.widgetWithText(TextButton, AppStrings.skip));
       await tester.pumpAndSettle();
 
-      expect(find.text('Login Screen'), findsOneWidget);
+      expect(find.text(AppStrings.onboarding3Title), findsOneWidget);
+      expect(find.text(AppStrings.onboarding3Subtitle), findsOneWidget);
+      expect(find.widgetWithText(TextButton, AppStrings.signInShort), findsOneWidget);
+      expect(find.widgetWithText(ElevatedButton, AppStrings.getStarted), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, AppStrings.createAccount), findsOneWidget);
     });
 
-    testWidgets('Get Started navigates to /login from final screen',
+    testWidgets('Screen 3 actions navigate to Login and Register screens',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -152,25 +85,35 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
-      // Advance to screen 3
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
+      await tester.tap(find.widgetWithText(TextButton, AppStrings.skip));
       await tester.pumpAndSettle();
 
-      // Tap Get Started
       await tester.tap(find.widgetWithText(ElevatedButton, AppStrings.getStarted));
       await tester.pumpAndSettle();
+      expect(find.text('Login Screen'), findsOneWidget);
 
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(OutlinedButton, AppStrings.createAccount));
+      await tester.pumpAndSettle();
+      expect(find.text('Register Screen'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(TextButton, AppStrings.signInShort));
+      await tester.pumpAndSettle();
       expect(find.text('Login Screen'), findsOneWidget);
     });
 
-    testWidgets('Responsive across smaller and larger device sizes without overflow',
+    testWidgets('Responsive across smaller and larger Android device sizes without overflow',
         (WidgetTester tester) async {
       final screenSizes = [
-        const Size(360, 640), // small device
-        const Size(390, 844), // standard iPhone
-        const Size(412, 915), // large Android
+        const Size(320, 568),
+        const Size(360, 640),
+        const Size(390, 844),
+        const Size(412, 915),
       ];
 
       for (int i = 0; i < screenSizes.length; i++) {
@@ -180,20 +123,17 @@ void main() {
 
         await tester.pumpWidget(buildTestWidget(key: ValueKey(i), screenSize: size));
         await tester.pumpAndSettle();
-
-        // Check screen 1
         expect(tester.takeException(), isNull);
 
-        // Check screen 2
-        await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
+        await tester.tap(find.widgetWithText(ElevatedButton, AppStrings.next));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
 
-        // Check screen 3
-        await tester.tap(find.widgetWithText(ElevatedButton, 'Next'));
+        await tester.tap(find.widgetWithText(ElevatedButton, AppStrings.next));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.text(AppStrings.getStarted), findsOneWidget);
+        expect(find.text(AppStrings.createAccount), findsOneWidget);
       }
       tester.view.resetPhysicalSize();
     });

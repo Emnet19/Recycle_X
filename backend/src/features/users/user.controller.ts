@@ -40,6 +40,18 @@ export class UserController {
     }
   }
 
+  async createAccount(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const created = await userService.createManagedAccount(req.body, req.user!.id, {
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'],
+      });
+      ApiResponse.created(res, created, 'Account created successfully.');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async listUsers(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const filters = extractListFilters(req);

@@ -70,9 +70,9 @@ export const StatusBadge: React.FC<{ value: string }> = ({ value }) => {
 export const LoadingPanel: React.FC<{ label?: string }> = ({
   label = 'Loading data...',
 }) => (
-  <div className="rx-empty flex items-center justify-center gap-2">
-    <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" />
-    <span className="rx-empty-subtitle">{label}</span>
+  <div className="rx-empty flex items-center justify-center gap-3">
+    <Loader2 className="h-5 w-5 animate-spin text-brand" />
+    <span className="text-[15px] text-muted">{label}</span>
   </div>
 );
 
@@ -82,17 +82,17 @@ export const ErrorPanel: React.FC<{ message: string; onRetry?: () => void }> = (
 }) => (
   <div
     role="alert"
-    className="mb-3 flex items-center justify-between gap-3 rounded border border-[#F2D2D5] bg-[#FDECEF] px-3 py-2 text-[11px] text-[#8E3D49]"
+    className="mb-4 flex items-center justify-between gap-4 rounded-lg border border-[#F2D2D5] bg-[#FDECEF] px-4 py-3 text-[15px] text-[#8E3D49]"
   >
-    <div className="flex items-center gap-2">
-      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+    <div className="flex items-center gap-2.5">
+      <AlertCircle className="h-4 w-4 shrink-0" />
       <span>{message}</span>
     </div>
     {onRetry && (
       <button
         type="button"
         onClick={onRetry}
-        className="rounded border border-[#E8B9C0] bg-white px-2 py-1 text-[10px] font-semibold"
+        className="rounded-md border border-[#E8B9C0] bg-white px-3 py-1.5 text-[14px] font-semibold"
       >
         Retry
       </button>
@@ -117,29 +117,29 @@ export const PaginationBar: React.FC<{
   if (meta.total === 0) return null;
   const totalPages = Math.max(1, meta.totalPages || Math.ceil(meta.total / meta.limit));
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-white px-3 py-2 text-[10px] text-muted">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-white px-4 py-3 text-[14px] text-muted">
       <span>
         Page <strong className="text-ink">{meta.page}</strong> of{' '}
         <strong className="text-ink">{totalPages}</strong> ({meta.total} total)
       </span>
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-2">
         <button
           type="button"
           disabled={meta.page <= 1}
           onClick={() => onPageChange(meta.page - 1)}
-          className="rx-button-secondary h-6 px-2 py-0 text-[10px]"
+          className="rx-button-sm"
         >
-          <ChevronLeft className="h-3 w-3" />
+          <ChevronLeft className="h-4 w-4" />
           Previous
         </button>
         <button
           type="button"
           disabled={meta.page >= totalPages}
           onClick={() => onPageChange(meta.page + 1)}
-          className="rx-button-secondary h-6 px-2 py-0 text-[10px]"
+          className="rx-button-sm"
         >
           Next
-          <ChevronRight className="h-3 w-3" />
+          <ChevronRight className="h-4 w-4" />
         </button>
       </div>
     </div>
@@ -150,9 +150,10 @@ export const Modal: React.FC<{
   open: boolean;
   title: string;
   subtitle?: string;
+  maxWidthClass?: string;
   onClose: () => void;
   children: React.ReactNode;
-}> = ({ open, title, subtitle, onClose, children }) => {
+}> = ({ open, title, subtitle, maxWidthClass = 'max-w-lg', onClose, children }) => {
   if (!open) return null;
   return (
     <div
@@ -161,22 +162,22 @@ export const Modal: React.FC<{
       aria-modal="true"
       aria-label={title}
     >
-      <div className="rx-card max-h-[90vh] w-full max-w-lg overflow-y-auto">
-        <div className="flex items-start justify-between border-b border-line px-4 py-3">
+      <div className={`rx-card max-h-[90vh] w-full ${maxWidthClass} overflow-y-auto shadow-xl`}>
+        <div className="flex items-start justify-between border-b border-line px-5 py-4">
           <div>
-            <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
-            {subtitle && <p className="mt-0.5 text-[10px] text-muted">{subtitle}</p>}
+            <h2 className="text-[20px] font-semibold text-ink">{title}</h2>
+            {subtitle && <p className="mt-0.5 text-[14px] text-muted">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded p-1 text-muted hover:bg-canvas hover:text-ink"
+            className="rounded-md p-1.5 text-muted hover:bg-canvas hover:text-ink"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="p-4">{children}</div>
+        <div className="p-5">{children}</div>
       </div>
     </div>
   );

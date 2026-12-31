@@ -13,6 +13,10 @@ class AuthProvider extends ChangeNotifier {
   bool _restored = false;
   String? _error;
 
+  /// Invoked when an active session becomes invalid/expired mid-session so the
+  /// navigator can safely clear the authenticated stack back to onboarding.
+  static VoidCallback? onSessionInvalidatedNavigation;
+
   AuthProvider({UserModel? initialUser}) : _appUser = initialUser {
     ApiClient.onTokensRefreshed = (accessToken, refreshToken) async {
       await SessionStorage.saveTokens(
@@ -21,9 +25,13 @@ class AuthProvider extends ChangeNotifier {
       );
     };
     ApiClient.onSessionInvalidated = () async {
+      final hadUser = _appUser != null;
       _appUser = null;
       await SessionStorage.clearSession();
       notifyListeners();
+      if (hadUser) {
+        onSessionInvalidatedNavigation?.call();
+      }
     };
   }
 

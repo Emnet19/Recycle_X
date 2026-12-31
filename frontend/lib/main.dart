@@ -6,10 +6,15 @@ import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/providers/auth_provider.dart';
 
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ApiEndpoints.initialize();
   ApiLogger.config(ApiEndpoints.baseUrl);
+  AuthProvider.onSessionInvalidatedNavigation = () {
+    rootNavigatorKey.currentState?.pushNamedAndRemoveUntil(Routes.onboarding, (_) => false);
+  };
   runApp(const RecycleXApp());
 }
 
@@ -23,6 +28,7 @@ class RecycleXApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => AuthProvider()),
       ],
       child: MaterialApp(
+        navigatorKey: rootNavigatorKey,
         title: 'RecycleX',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
