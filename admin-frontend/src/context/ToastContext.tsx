@@ -42,7 +42,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           <div
             key={t.id}
             role="status"
-            className={`rx-card flex items-start gap-2 px-3 py-2 text-[11px] ${
+            className={`rx-card flex items-start gap-2.5 px-4 py-3 text-[15px] shadow-md ${
               t.variant === 'error'
                 ? 'border-[#F2D2D5] bg-[#FDECEF] text-[#8E3D49]'
                 : 'text-ink'
@@ -51,7 +51,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             {t.variant === 'error' ? (
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
             ) : (
-              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
             )}
             <span className="flex-1">{t.message}</span>
             <button

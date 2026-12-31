@@ -28,7 +28,7 @@ const envSchema = z
 
     CORS_ORIGIN: z
       .string()
-      .default('http://localhost:3000,http://localhost:8080,http://127.0.0.1:3000'),
+      .default('http://localhost:3000, http://localhost:5173, http://localhost:8080,http://127.0.0.1:3000'),
 
     EMAIL_PROVIDER: z.enum(['console', 'smtp']).default('console'),
     EMAIL_FROM: z.string().trim().email().default('no-reply@recyclex.local'),
@@ -38,6 +38,8 @@ const envSchema = z
     SMTP_PASSWORD: z.string().optional(),
     PASSWORD_RESET_URL: z.string().url().default('http://localhost:3000/reset-password'),
     PASSWORD_RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().min(5).max(60).default(30),
+    EMAIL_VERIFICATION_URL: z.string().url().default('http://localhost:3000/verify-email'),
+    EMAIL_VERIFICATION_TOKEN_TTL_MINUTES: z.coerce.number().int().min(5).max(60).default(30),
 
     AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),

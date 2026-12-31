@@ -6,7 +6,7 @@ import {
   setOnSessionInvalidated,
   writeStoredSession,
 } from '../lib/api';
-import { UserRecord } from '../types/api';
+import { UserRecord, WebRole } from '../types/api';
 
 interface AuthContextValue {
   user: UserRecord | null;
@@ -15,6 +15,19 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<boolean>;
   logout: () => Promise<void>;
   clearError: () => void;
+}
+
+export const WEB_ALLOWED_ROLES: WebRole[] = ['admin', 'kebele_collector', 'company'];
+
+export function isWebRole(role?: string | null): role is WebRole {
+  return role === 'admin' || role === 'kebele_collector' || role === 'company';
+}
+
+export function homePathForRole(role?: string | null): string {
+  if (role === 'admin') return '/admin';
+  if (role === 'kebele_collector') return '/kebele';
+  if (role === 'company') return '/company';
+  return '/login';
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -43,11 +56,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       try {
         const me = await adminApi.fetchMe();
-        if (me.role !== 'admin') {
+        if (!isWebRole(me.role)) {
           clearStoredSession();
           if (active) {
             setUser(null);
-            setError('Access denied: only Administrator accounts may open the RecycleX Admin Portal.');
+            setError('Access denied: this web portal is available to Admin, Kebele Collector, and Company accounts only.');
+          }
+          return;
+        }
+        if (me.status !== 'ACTIVE') {
+          clearStoredSession();
+          if (active) {
+            setUser(null);
+            setError('Your account is not active. Please contact an administrator.');
           }
           return;
         }
@@ -81,17 +102,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       const authoritative = await adminApi.fetchMe();
-      if (authoritative.role !== 'admin') {
+      if (!isWebRole(authoritative.role)) {
         try {
           await adminApi.logout(tokens.refreshToken);
         } catch {
-          // Ignore server logout failure when rejecting non-admin session.
+          // Ignore server logout failure when rejecting unsupported role.
         }
         clearStoredSession();
         setUser(null);
         setError(
-          `Access denied for role "${authoritative.role}". Only ADMIN accounts are permitted in this portal.`
+          `Access denied for role "${authoritative.role}". This web portal supports Admin, Kebele Collector, and Company accounts only.`
         );
+        return false;
+      }
+      if (authoritative.status !== 'ACTIVE') {
+        try {
+          await adminApi.logout(tokens.refreshToken);
+        } catch {
+          // Ignore.
+        }
+        clearStoredSession();
+        setUser(null);
+        setError(`Your account is ${authoritative.status.toLowerCase().replace(/_/g, ' ')}. Please contact an administrator.`);
         return false;
       }
 

@@ -20,6 +20,7 @@ import {
   AuthTokens,
 } from './auth.types';
 import { logger } from '../../config/logger.config';
+import { emailVerificationService } from './email-verification.service';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
@@ -33,6 +34,7 @@ function toSanitizedUser(user: IUser): SanitizedAuthUser {
     fullName: user.fullName,
     phoneNumber: user.phoneNumber,
     status: user.status,
+    isEmailVerified: user.isEmailVerified,
     ...(user.zoneOrSubcity && { zoneOrSubcity: user.zoneOrSubcity }),
     ...(user.companyName && { companyName: user.companyName }),
     ...(user.registrationNumber && { registrationNumber: user.registrationNumber }),
@@ -100,11 +102,12 @@ export class AuthService {
       );
     }
 
-    // Registration policy:
-    // - CUSTOMER: self-registration -> ACTIVE (external OTP verification provider not configured in Day 1)
-    // - KEBELE_COLLECTOR / COMMUNITY_COLLECTOR / COMPANY: PENDING_APPROVAL until Admin approves
+    // Customers must verify their email before activation. Collector and
+    // company accounts retain the separate administrator approval workflow.
     const status =
-      dto.role === UserRole.CUSTOMER ? AccountStatus.ACTIVE : AccountStatus.PENDING_APPROVAL;
+      dto.role === UserRole.CUSTOMER
+        ? AccountStatus.PENDING_EMAIL_VERIFICATION
+        : AccountStatus.PENDING_APPROVAL;
 
     const passwordHash = await PasswordSecurity.hash(dto.password);
 
@@ -126,11 +129,7 @@ export class AuthService {
 
     const userId = (newUser._id as mongoose.Types.ObjectId).toString();
     const requiresApproval = status === AccountStatus.PENDING_APPROVAL;
-
-    let tokens: AuthTokens | undefined;
-    if (!requiresApproval) {
-      tokens = await this.issueAndStoreTokens(newUser, meta);
-    }
+    await emailVerificationService.sendInitialVerification(newUser, meta);
 
     void auditService.log({
       action: AuditAction.USER_REGISTERED,
@@ -147,7 +146,7 @@ export class AuthService {
     return {
       user: toSanitizedUser(newUser),
       requiresApproval,
-      ...(tokens && { tokens }),
+      requiresEmailVerification: true,
     };
   }
 
@@ -223,6 +222,22 @@ export class AuthService {
     }
 
     // Enforce account status checks after password verification
+    if (!user.isEmailVerified) {
+      void auditService.log({
+        action: AuditAction.LOGIN_FAILED,
+        actorId: user._id.toString(),
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
+        success: false,
+        metadata: { reason: 'EMAIL_NOT_VERIFIED' },
+      });
+      throw new AppError(
+        'Please verify your email address before logging in.',
+        HttpStatus.FORBIDDEN,
+        ErrorCode.ACCOUNT_INACTIVE
+      );
+    }
+
     if (user.status === AccountStatus.PENDING_APPROVAL) {
       void auditService.log({
         action: AuditAction.LOGIN_FAILED,

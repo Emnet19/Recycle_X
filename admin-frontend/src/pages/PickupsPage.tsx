@@ -191,7 +191,7 @@ export const PickupsPage: React.FC = () => {
                 setStatus(event.target.value as PickupStatus | '');
                 setPage(1);
               }}
-              className="rx-select w-[130px]"
+              className="rx-select w-[170px]"
             >
               <option value="">All Statuses</option>
               <option value="PENDING">Pending</option>
@@ -215,7 +215,7 @@ export const PickupsPage: React.FC = () => {
                 setType(event.target.value as PickupType | '');
                 setPage(1);
               }}
-              className="rx-select w-[110px]"
+              className="rx-select w-[150px]"
             >
               <option value="">All Types</option>
               <option value="SCHEDULED">Scheduled</option>
@@ -223,7 +223,7 @@ export const PickupsPage: React.FC = () => {
             </select>
           </div>
         </div>
-        <span className="text-[10px] text-muted">{meta.total} results</span>
+        <span className="text-[14px] text-muted">{meta.total} results</span>
       </div>
 
       {error && <ErrorPanel message={error} onRetry={loadPickups} />}
@@ -260,7 +260,7 @@ export const PickupsPage: React.FC = () => {
                   return (
                     <tr key={pickup._id}>
                       <td>
-                        <span className="font-mono text-[10px] font-semibold text-ink" title={pickup._id}>
+                        <span className="font-mono text-[13.5px] font-semibold text-ink" title={pickup._id}>
                           #{pickup._id.slice(-8).toUpperCase()}
                         </span>
                       </td>
@@ -291,18 +291,18 @@ export const PickupsPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => openAssignModal(pickup)}
-                            className="rx-button px-2 py-1"
+                            className="rx-button-sm-primary"
                           >
-                            <UserPlus className="h-3 w-3" />
+                            <UserPlus className="h-4 w-4" />
                             Assign collector
                           </button>
                         ) : (
                           <button
                             type="button"
                             onClick={() => setDetailPickup(pickup)}
-                            className="rx-button-secondary px-2 py-1"
+                            className="rx-button-sm"
                           >
-                            <Eye className="h-3 w-3" />
+                            <Eye className="h-4 w-4" />
                             View
                           </button>
                         )}
@@ -338,7 +338,7 @@ export const PickupsPage: React.FC = () => {
                 aria-label="Active Collector"
                 value={selectedCollectorId}
                 onChange={(event) => setSelectedCollectorId(event.target.value)}
-                className="rx-select h-8 w-full"
+                className="rx-select w-full"
               >
                 <option value="">Select a collector...</option>
                 {collectors.map((collector) => (
@@ -358,7 +358,7 @@ export const PickupsPage: React.FC = () => {
                 id="assign-company"
                 value={selectedCompanyId}
                 onChange={(event) => setSelectedCompanyId(event.target.value)}
-                className="rx-select h-8 w-full"
+                className="rx-select w-full"
               >
                 <option value="">None specified</option>
                 {companies.map((company) => (
@@ -379,7 +379,7 @@ export const PickupsPage: React.FC = () => {
                 value={assignNote}
                 onChange={(event) => setAssignNote(event.target.value)}
                 placeholder="Instructions for collector..."
-                className="rx-input h-8 w-full"
+                className="rx-input w-full"
               />
             </div>
 
@@ -437,7 +437,7 @@ export const PickupsPage: React.FC = () => {
             </div>
 
             {detailPickup.notes && (
-              <div className="rounded border border-line bg-canvas p-2 text-[10px] text-ink">
+              <div className="rounded-md border border-line bg-canvas p-3 text-[14px] text-ink">
                 <span className="font-semibold">Customer Notes:</span> {detailPickup.notes}
               </div>
             )}
@@ -445,7 +445,7 @@ export const PickupsPage: React.FC = () => {
             {detailPickup.statusHistory && detailPickup.statusHistory.length > 0 && (
               <div>
                 <p className="rx-label">Status Timeline</p>
-                <ul className="space-y-1.5 border-l border-line pl-3 text-[10px]">
+                <ul className="space-y-2 border-l border-line pl-3 text-[13.5px]">
                   {detailPickup.statusHistory.map((entry, index) => (
                     <li key={index}>
                       <span className="font-semibold text-ink">{entry.status}</span>

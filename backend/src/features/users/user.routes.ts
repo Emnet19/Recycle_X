@@ -11,6 +11,7 @@ import {
   approveAccountSchema,
   rejectAccountSchema,
   listUsersQuerySchema,
+  createManagedAccountSchema,
 } from './user.validation';
 
 const router = Router();
@@ -20,6 +21,13 @@ router.get('/profile', authenticate, userController.getOwnProfile);
 router.patch('/profile', authenticate, validate({ body: updateProfileSchema }), userController.updateOwnProfile);
 
 // Admin-only user management & approval routes
+router.post(
+  '/',
+  authenticate,
+  authorizePermissions(Permission.USERS_MANAGE),
+  validate({ body: createManagedAccountSchema }),
+  userController.createAccount
+);
 router.get(
   '/stats',
   authenticate,

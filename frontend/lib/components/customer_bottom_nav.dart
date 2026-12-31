@@ -12,8 +12,6 @@ class CustomerBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Remap legacy four-tab callers to the current three-tab profile index.
-    final mappedIndex = currentIndex >= 3 ? 2 : currentIndex;
-    return RoleBottomNav(currentIndex: mappedIndex);
+    return RoleBottomNav(currentIndex: currentIndex.clamp(0, 4));
   }
 }

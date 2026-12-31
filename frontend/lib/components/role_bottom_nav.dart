@@ -46,9 +46,14 @@ class RoleBottomNav extends StatelessWidget {
           unselectedLabelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
           elevation: 0,
           onTap: (index) {
-            if (index == safeIndex) return;
+            if (index == safeIndex) {
+              if (Navigator.canPop(context)) {
+                Navigator.pop(context);
+              }
+              return;
+            }
             ApiLogger.navigation('Role $role navigating to ${tabs[index].route}.');
-            Navigator.pushReplacementNamed(context, tabs[index].route);
+            Navigator.pushNamedAndRemoveUntil(context, tabs[index].route, (route) => false);
           },
           items: tabs
               .map(
@@ -159,7 +164,19 @@ class RoleBottomNav extends StatelessWidget {
             label: AppStrings.navPickups,
             icon: Icons.local_shipping_outlined,
             activeIcon: Icons.local_shipping_rounded,
-            route: Routes.schedulePick,
+            route: Routes.myPickups,
+          ),
+          _NavTab(
+            label: AppStrings.navHistory,
+            icon: Icons.history_rounded,
+            activeIcon: Icons.history_rounded,
+            route: Routes.pickupHistory,
+          ),
+          _NavTab(
+            label: AppStrings.navAlerts,
+            icon: Icons.notifications_none_rounded,
+            activeIcon: Icons.notifications_rounded,
+            route: Routes.notifications,
           ),
           _NavTab(
             label: AppStrings.navProfile,

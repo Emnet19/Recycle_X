@@ -17,7 +17,12 @@ import '../../features/collector/presentation/pages/collector_assignments_page.d
 import '../../features/company/presentation/pages/company_home_page.dart';
 import '../../features/company/presentation/pages/company_collections_page.dart';
 import '../../features/collection/presentation/pages/schedule_pickup_page.dart';
+import '../../features/collection/presentation/pages/my_pickups_page.dart';
+import '../../features/collection/presentation/pages/pickup_tracking_page.dart';
+import '../../features/collection/presentation/pages/pickup_history_page.dart';
+import '../../features/collection/presentation/pages/edit_profile.dart';
 import '../../features/collection/presentation/pages/emergency_pickup.dart';
+import '../../features/collection/models/pickup_model.dart';
 import '../../features/profile/presentation/pages/profile_page.dart';
 import '../../features/collection/presentation/pages/notifications_page.dart';
 import '../network/api_logger.dart';
@@ -36,6 +41,9 @@ class Routes {
 
   // Customer
   static const String customerHome = '/customer/home';
+  static const String myPickups = '/customer/pickups';
+  static const String pickupHistory = '/customer/history';
+  static const String pickupTracking = '/customer/pickup-tracking';
   static const String schedulePick = '/schedule-pickup';
   static const String emergencyPickup = '/emergency-pickup';
   static const String map = '/map';
@@ -52,6 +60,7 @@ class Routes {
 
   // Shared
   static const String profile = '/profile';
+  static const String editProfile = '/profile/edit';
   static const String notifications = '/notifications';
 }
 
@@ -97,6 +106,36 @@ class AppRouter {
           const _RoleGuard(
             allowedRoles: [AppStrings.roleCustomer],
             child: CustomerHomePage(),
+          ),
+        );
+
+      case Routes.myPickups:
+        return _build(
+          const _RoleGuard(
+            allowedRoles: [AppStrings.roleCustomer],
+            child: MyPickupsPage(),
+          ),
+        );
+
+      case Routes.pickupHistory:
+        return _build(
+          const _RoleGuard(
+            allowedRoles: [AppStrings.roleCustomer],
+            child: PickupHistoryPage(),
+          ),
+        );
+
+      case Routes.pickupTracking:
+        final arg = settings.arguments;
+        final initialPickup = arg is PickupModel ? arg : null;
+        final pickupId = arg is String ? arg : initialPickup?.id;
+        return _build(
+          _RoleGuard(
+            allowedRoles: const [AppStrings.roleCustomer],
+            child: PickupTrackingPage(
+              initialPickup: initialPickup,
+              pickupId: pickupId,
+            ),
           ),
         );
 
@@ -196,6 +235,19 @@ class AppRouter {
           ),
         );
 
+      case Routes.editProfile:
+        return _build(
+          const _RoleGuard(
+            allowedRoles: [
+              AppStrings.roleCustomer,
+              AppStrings.roleKebeleCollector,
+              AppStrings.roleCommunityCollector,
+              AppStrings.roleCompany,
+            ],
+            child: EditProfilePage(),
+          ),
+        );
+
       case Routes.notifications:
         return _build(
           const _RoleGuard(
@@ -253,7 +305,7 @@ class _RoleGuard extends StatelessWidget {
     ApiLogger.navigation('Route guard checked ${allowedRoles.join(', ')} for role ${role ?? '<none>'}.');
 
     if (role == null) {
-      return const LoginPage();
+      return const OnboardingPage();
     }
 
     if (allowedRoles.contains(role)) {
@@ -327,7 +379,11 @@ class _UnsupportedRolePage extends StatelessWidget {
                       onPressed: () async {
                         await context.read<AuthProvider>().signOut();
                         if (context.mounted) {
-                          Navigator.pushNamedAndRemoveUntil(context, Routes.login, (_) => false);
+                          Navigator.pushNamedAndRemoveUntil(
+                            context,
+                            Routes.onboarding,
+                            (_) => false,
+                          );
                         }
                       },
                       child: const Text('Back to Sign In'),
@@ -362,7 +418,8 @@ class _NotFoundPage extends StatelessWidget {
               ElevatedButton(
                 onPressed: () {
                   final role = context.read<AuthProvider>().userRole;
-                  final target = role == null ? Routes.login : AppRouter.homeRouteForRole(role);
+                  final target =
+                      role == null ? Routes.onboarding : AppRouter.homeRouteForRole(role);
                   Navigator.pushNamedAndRemoveUntil(context, target, (_) => false);
                 },
                 child: const Text('Go Home'),

@@ -36,11 +36,13 @@ Secure Node.js / Express / TypeScript / MongoDB REST API for the **RecycleX** wa
 | `ARGON_MEMORY_COST` | No (default `65536`) | Argon2id memory in KiB |
 | `ARGON_PARALLELISM` | No (default `4`) | Argon2id threads |
 | `CORS_ORIGIN` | No | Comma-separated allowed origins |
-| `EMAIL_PROVIDER` | No (default `console`) | `console` for development terminal links, `smtp` for real delivery |
-| `EMAIL_FROM` | No | Sender address for SMTP reset emails |
+| `EMAIL_PROVIDER` | No (default `console`) | `console` for development diagnostics, `smtp` for real delivery |
+| `EMAIL_FROM` | No | Sender address for SMTP reset and verification emails |
 | `SMTP_HOST` / `SMTP_PORT` | Required for SMTP | SMTP server connection |
 | `SMTP_USER` / `SMTP_PASSWORD` | Required for SMTP | SMTP credentials |
 | `PASSWORD_RESET_URL` | No | Frontend reset route used in emailed links |
+| `EMAIL_VERIFICATION_URL` | No (default `http://localhost:3000/verify-email`) | Frontend email-verification route used in emailed links |
+| `EMAIL_VERIFICATION_TOKEN_TTL_MINUTES` | No (default `30`) | Email-verification token lifetime, 5-60 minutes |
 | `PASSWORD_RESET_TOKEN_TTL_MINUTES` | No (default `30`) | Reset-token lifetime, 5–60 minutes |
 | `AUTH_RATE_LIMIT_WINDOW_MS` | No (default `900000`) | Rate-limit window in ms |
 | `AUTH_RATE_LIMIT_MAX` | No (default `20`) | Max auth attempts per window |
@@ -137,7 +139,8 @@ npm run seed:admin
 - **Server-side RBAC & Separation of Duties**: blocks public Admin registration, blocks self-approval/self-status modification, and enforces `requesterId !== reviewerId && targetUserId !== reviewerId`.
 - **Rate limiting** on `/auth/register`, `/auth/login`, `/auth/refresh-token`.
 - **Password-reset protection**: single-use random tokens are stored only as SHA-256 hashes, expire after a short TTL, and are rate-limited. A successful reset revokes refresh sessions and increments the user's token version.
-- **Configurable email delivery**: development uses an explicit console provider that prints a reset link without claiming email delivery; production requires SMTP configuration.
+- **Email-verification protection**: customer registration creates a `PENDING_EMAIL_VERIFICATION` account, sends a single-use SHA-256-hashed token, and only activates the account after successful verification. Collector and company accounts remain separately `PENDING_APPROVAL` until an administrator approves them.
+- **Configurable email delivery**: development uses an explicit console provider that does not print verification tokens; production requires SMTP configuration.
 - **Audit logging**: security-sensitive authentication, reset, role, account-status, profile, and pickup events record actor/target, timestamp, outcome, and request metadata without passwords or tokens. Audit reads require the `audit:read` permission and audit records cannot be updated or deleted through Mongoose query middleware.
 - **Safe error handling**: stack traces and secrets are never exposed in HTTP responses or logs.
 
@@ -146,6 +149,16 @@ npm run seed:admin
 In development, leave `EMAIL_PROVIDER=console`. After a reset request, the backend terminal prints a clearly marked `DEV RESET LINK`; paste either the full link or its token into the Flutter Reset Password screen. This provider is rejected in production. For real delivery, set `EMAIL_PROVIDER=smtp`, `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, and `SMTP_PASSWORD`.
 
 The public reset-request response is intentionally identical for registered and unknown email addresses. Reset tokens are generated with cryptographically secure randomness, hashed before storage, expire automatically, cannot be reused, and never appear in production API responses.
+
+## Phase 2 email verification
+
+`POST /api/v1/auth/email-verification/verify` accepts `{ "token": "..." }` and
+`POST /api/v1/auth/email-verification/resend` accepts `{ "email": "..." }`.
+Resend responses are intentionally identical for unknown, verified, and
+unverified accounts. Verification tokens are never returned by the API or
+written to logs. Configure `EMAIL_PROVIDER=smtp` and the SMTP variables above
+for actual delivery; the console provider deliberately does not print a usable
+verification link.
 
 ## Day 3 security verification
 
@@ -164,16 +177,16 @@ Verify manually that invalid credentials, invalid/expired reset tokens, rate lim
 
 ```bash
 cd backend
-npm test                # Runs Vitest + Supertest Day 1 verification suite (uses in-memory model stubs)
+npm test                 # Runs Vitest + Supertest Day 1 verification suite (uses in-memory model stubs)
 npm run test:integration # Runs full MongoDB integration tests (uses TEST_MONGO_URI or mongodb-memory-server)
 npm run typecheck
 ```
 
-To run the integration tests against an already-running local MongoDB or Atlas URI (skipping `mongodb-memory-server` binary download):
+Integration tests use the dedicated `recyclex_test` database and refuse to run against another database. To run them against an already-running local MongoDB instance (skipping `mongodb-memory-server` binary download):
 
 ```powershell
-$env:MONGO_TEST_URI="mongodb://127.0.0.1:27017/recyclex_test"
-npm test
+$env:TEST_MONGO_URI="mongodb://127.0.0.1:27017/recyclex_test"
+npm run test:integration
 ```
 
 Import these collections into Postman to test endpoints manually:

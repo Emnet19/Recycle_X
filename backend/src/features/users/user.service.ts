@@ -2,12 +2,34 @@ import { Types } from 'mongoose';
 import { UserModel } from './user.model';
 import { IUser, UserProfileDto, AccountStatus } from './user.types';
 import { RefreshSessionModel } from '../auth/refresh-session.model';
+import { PasswordSecurity } from '../../security/password.security';
+import { emailVerificationService } from '../auth/email-verification.service';
+import { RequestMeta } from '../auth/auth.types';
 import { auditService } from '../audit/audit.service';
 import { AuditAction } from '../audit/audit-log.model';
 import { UserRole } from '../../constants/roles.constant';
 import { AppError } from '../../shared/errors/app-error';
 import { HttpStatus } from '../../constants/http-status.constant';
 import { ErrorCode } from '../../constants/error-codes.constant';
+
+const ADMIN_MANAGED_ROLES: readonly UserRole[] = [
+  UserRole.KEBELE_COLLECTOR,
+  UserRole.COMMUNITY_COLLECTOR,
+  UserRole.COMPANY,
+];
+
+export interface CreateManagedAccountDto {
+  email: string;
+  password: string;
+  role: UserRole;
+  fullName: string;
+  phoneNumber: string;
+  zoneOrSubcity?: string;
+  companyName?: string;
+  registrationNumber?: string;
+  decisionNotes?: string;
+  requireEmailVerification?: boolean;
+}
 
 export interface ListUsersFilters {
   page: number;
@@ -173,6 +195,85 @@ export class UserService {
     };
   }
 
+  async createManagedAccount(
+    dto: CreateManagedAccountDto,
+    adminId: string,
+    meta?: RequestMeta
+  ): Promise<Record<string, unknown>> {
+    if (!ADMIN_MANAGED_ROLES.includes(dto.role)) {
+      throw new AppError(
+        'Administrators may only provision kebele_collector, community_collector, or company accounts.',
+        HttpStatus.FORBIDDEN,
+        ErrorCode.FORBIDDEN
+      );
+    }
+
+    const normalizedEmail = dto.email.toLowerCase().trim();
+    const normalizedPhone = dto.phoneNumber.replace(/[\s()-]/g, '').trim();
+
+    const existing = await UserModel.findOne({
+      $or: [{ email: normalizedEmail }, { phoneNumber: normalizedPhone }],
+    }).select('_id');
+
+    if (existing) {
+      throw new AppError(
+        'An account with this email or phone number already exists.',
+        HttpStatus.CONFLICT,
+        ErrorCode.CONFLICT
+      );
+    }
+
+    const passwordHash = await PasswordSecurity.hash(dto.password);
+    const requireVerification = Boolean(dto.requireEmailVerification);
+
+    const created = await UserModel.create({
+      email: normalizedEmail,
+      passwordHash,
+      role: dto.role,
+      status: AccountStatus.ACTIVE,
+      fullName: dto.fullName.trim(),
+      phoneNumber: normalizedPhone,
+      ...(dto.zoneOrSubcity?.trim() ? { zoneOrSubcity: dto.zoneOrSubcity.trim() } : {}),
+      ...(dto.companyName?.trim() ? { companyName: dto.companyName.trim() } : {}),
+      ...(dto.registrationNumber?.trim()
+        ? { registrationNumber: dto.registrationNumber.trim() }
+        : {}),
+      isEmailVerified: !requireVerification,
+      isPhoneVerified: false,
+      approvalInfo: {
+        reviewedBy: new Types.ObjectId(adminId),
+        reviewedAt: new Date(),
+        decisionNotes: dto.decisionNotes?.trim() || 'Provisioned directly by administrator',
+      },
+      tokenVersion: 0,
+      failedLoginAttempts: 0,
+      mfaEnabled: false,
+    });
+
+    if (requireVerification) {
+      await emailVerificationService.sendInitialVerification(created, meta);
+    }
+
+    const targetId = (created._id as Types.ObjectId).toString();
+    void auditService.log({
+      action: AuditAction.USER_REGISTERED,
+      actorId: adminId,
+      targetId,
+      targetModel: 'User',
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      success: true,
+      metadata: {
+        role: created.role,
+        status: created.status,
+        isEmailVerified: created.isEmailVerified,
+        source: 'ADMIN_CREATED',
+      },
+    });
+
+    return toPublicUser(created, { includeApprovalInfo: true });
+  }
+
   async approveAccount(
     userId: string,
     reviewerId: string,
@@ -195,6 +296,14 @@ export class UserService {
       throw new AppError(
         `Account cannot be approved from status '${user.status}'.`,
         HttpStatus.BAD_REQUEST,
+        ErrorCode.CONFLICT
+      );
+    }
+
+    if (user.role === UserRole.CUSTOMER && !user.isEmailVerified) {
+      throw new AppError(
+        'The customer must verify their email before activation.',
+        HttpStatus.CONFLICT,
         ErrorCode.CONFLICT
       );
     }
@@ -293,6 +402,17 @@ export class UserService {
     }
 
     const previousStatus = existing.status;
+    if (
+      status === AccountStatus.ACTIVE &&
+      existing.role === UserRole.CUSTOMER &&
+      !existing.isEmailVerified
+    ) {
+      throw new AppError(
+        'The customer must verify their email before activation.',
+        HttpStatus.CONFLICT,
+        ErrorCode.CONFLICT
+      );
+    }
     existing.status = status;
     await existing.save();
 

@@ -65,6 +65,36 @@ class SessionStorage {
 
   static Future<String?> readApiBaseUrl() => _read(_serverUrlKey);
 
+  static String _userExtrasKey(String userId) => 'recyclex_user_extras_$userId';
+
+  static Future<void> saveUserExtras({
+    required String userId,
+    String? pickupAddress,
+    String? avatarPath,
+    bool? weeklyReminders,
+  }) async {
+    if (userId.trim().isEmpty) return;
+    final current = await readUserExtras(userId);
+    final next = <String, dynamic>{
+      ...current,
+      if (pickupAddress != null) 'pickupAddress': pickupAddress.trim(),
+      if (avatarPath != null) 'avatarPath': avatarPath,
+      if (weeklyReminders != null) 'weeklyReminders': weeklyReminders,
+    };
+    await _write(_userExtrasKey(userId), jsonEncode(next));
+  }
+
+  static Future<Map<String, dynamic>> readUserExtras(String userId) async {
+    if (userId.trim().isEmpty) return {};
+    final raw = await _read(_userExtrasKey(userId));
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) return decoded.cast<String, dynamic>();
+    } catch (_) {}
+    return {};
+  }
+
   static Future<void> clearApiBaseUrl() async {
     _memoryFallback.remove(_serverUrlKey);
     try {

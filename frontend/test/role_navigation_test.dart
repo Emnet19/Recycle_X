@@ -83,6 +83,18 @@ MockClient _createMockBackend({
         200,
       );
     }
+    if (path.endsWith('/notifications/preferences')) {
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'data': {
+            'pickupNotifications': true,
+            'promotionalNotifications': false,
+          },
+        }),
+        200,
+      );
+    }
     if (path.contains('/collections') || path.contains('/company/collections')) {
       return http.Response(
         jsonEncode({
@@ -190,7 +202,7 @@ void main() {
       (
         role: AppStrings.roleCustomer,
         name: 'Customer Sara',
-        expectedHeading: 'RecycleX',
+        expectedHeading: 'Recycle smarter,\nrequest a pickup',
         unexpectedHeading: 'Kebele Collector',
       ),
       (
@@ -244,9 +256,15 @@ void main() {
       final roleSpecs = [
         (
           role: AppStrings.roleCustomer,
-          expectedTabs: [AppStrings.navHome, AppStrings.navPickups, AppStrings.navProfile],
+          expectedTabs: [
+            AppStrings.navHome,
+            AppStrings.navPickups,
+            AppStrings.navHistory,
+            AppStrings.navAlerts,
+            AppStrings.navProfile,
+          ],
           homeTab: AppStrings.navHome,
-          homeText: 'RecycleX',
+          homeText: 'Recycle smarter,\nrequest a pickup',
         ),
         (
           role: AppStrings.roleKebeleCollector,

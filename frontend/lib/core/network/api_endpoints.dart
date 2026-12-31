@@ -4,33 +4,37 @@ import '../storage/session_storage.dart';
 
 /// Centralized RecycleX backend URL configuration and endpoint definitions.
 ///
-/// Resolution priority:
-/// 1. Compile-time `--dart-define=API_BASE_URL=...` (or `RECYCLEX_API_URL=...`,
-///    also compatible with `--dart-define-from-file=env.json`), e.g. for a
-///    physical phone on the same Wi-Fi LAN:
-///    `flutter run --dart-define=API_BASE_URL=http://<PC_LAN_IP>:5000/api/v1`
-/// 2. Explicit runtime override (testing or custom server configuration).
-/// 3. Persisted custom server URL saved via [saveRuntimeOverride] (survives
-///    app restarts and sign-outs).
-/// 3. Platform-aware development default:
-///    - Android Emulator: `http://10.0.2.2:5000/api/v1`
-///    - Physical Android Phone (USB `adb reverse`): `http://localhost:5000/api/v1`
-///    - Web / Windows / macOS / Linux / iOS: `http://localhost:5000/api/v1`
+/// Separation of concerns:
+/// - **Production (`kReleaseMode`)**: reads `--dart-define=PROD_API_BASE_URL=...`
+///   or `--dart-define=API_BASE_URL=...` so development LAN IPs are never baked
+///   into release binaries.
+/// - **Development (`!kReleaseMode`)** resolution priority:
+///   1. `--dart-define=API_BASE_URL=...` (or `RECYCLEX_API_URL=...`, including
+///      `--dart-define-from-file=env.json`).
+///   2. Persisted runtime override saved from the Server Connection dialog.
+///   3. Platform-aware development defaults:
+///      - Android Emulator: `http://10.0.2.2:5000/api/v1`
+///      - Physical Android Phone (same Wi-Fi LAN): `http://192.168.100.52:5000/api/v1`
+///      - Web / Windows / macOS / Linux / iOS: `http://localhost:5000/api/v1`
 class ApiEndpoints {
   ApiEndpoints._();
 
+  static const String _envProdApiBaseUrl = String.fromEnvironment('PROD_API_BASE_URL');
   static const String _envApiBaseUrl = String.fromEnvironment('API_BASE_URL');
   static const String _envRecycleXApiUrl = String.fromEnvironment('RECYCLEX_API_URL');
   static const MethodChannel _deviceChannel = MethodChannel('recyclex/device');
 
   static const String androidEmulatorDefaultBaseUrl = 'http://10.0.2.2:5000/api/v1';
+  static const String physicalAndroidDevBaseUrl = 'http://192.168.100.52:5000/api/v1';
   static const String localHostDefaultBaseUrl = 'http://localhost:5000/api/v1';
 
   static String? _runtimeOverride;
   static bool? _isAndroidEmulator;
 
   static bool get hasEnvironmentOverride =>
-      _envApiBaseUrl.trim().isNotEmpty || _envRecycleXApiUrl.trim().isNotEmpty;
+      _envApiBaseUrl.trim().isNotEmpty ||
+      _envRecycleXApiUrl.trim().isNotEmpty ||
+      (kReleaseMode && _envProdApiBaseUrl.trim().isNotEmpty);
 
   static bool? get isAndroidEmulator => _isAndroidEmulator;
 
@@ -49,7 +53,7 @@ class ApiEndpoints {
       }
     }
 
-    if (!hasEnvironmentOverride) {
+    if (!kReleaseMode && !hasEnvironmentOverride) {
       final saved = await SessionStorage.readApiBaseUrl();
       if (saved != null && saved.trim().isNotEmpty) {
         try {
@@ -61,12 +65,28 @@ class ApiEndpoints {
     }
   }
 
-  /// Resolves the active API base URL deterministically for the current platform.
+  /// Resolves the active API base URL deterministically for the current build mode and platform.
   static String resolveBaseUrl({
     TargetPlatform? platformOverride,
     bool? isWebOverride,
     bool? isEmulatorOverride,
+    bool? isReleaseOverride,
   }) {
+    final isRelease = isReleaseOverride ?? kReleaseMode;
+
+    if (isRelease) {
+      if (_envProdApiBaseUrl.trim().isNotEmpty) {
+        return _normalize(_envProdApiBaseUrl);
+      }
+      if (_envApiBaseUrl.trim().isNotEmpty) {
+        return _normalize(_envApiBaseUrl);
+      }
+      if (_envRecycleXApiUrl.trim().isNotEmpty) {
+        return _normalize(_envRecycleXApiUrl);
+      }
+      return localHostDefaultBaseUrl;
+    }
+
     if (_envApiBaseUrl.trim().isNotEmpty) {
       return _normalize(_envApiBaseUrl);
     }
@@ -81,12 +101,11 @@ class ApiEndpoints {
     final platform = platformOverride ?? defaultTargetPlatform;
     if (!isWeb && platform == TargetPlatform.android) {
       final emulator = isEmulatorOverride ?? _isAndroidEmulator ?? true;
-      return emulator ? androidEmulatorDefaultBaseUrl : localHostDefaultBaseUrl;
+      return emulator ? androidEmulatorDefaultBaseUrl : physicalAndroidDevBaseUrl;
     }
     return localHostDefaultBaseUrl;
   }
 
-  /// Sets an optional runtime override (primarily for controlled tests or diagnostics).
   /// Validates and applies an in-memory runtime override.
   static void setRuntimeOverride(String? url) {
     if (url == null || url.trim().isEmpty) {
@@ -101,7 +120,7 @@ class ApiEndpoints {
     _runtimeOverride = normalized;
   }
 
-  /// Persists a custom server URL across app restarts (e.g. PC LAN IP on a physical phone).
+  /// Persists a custom server URL across app restarts (e.g. updated PC LAN IP on a physical phone).
   static Future<void> saveRuntimeOverride(String? url) async {
     if (url == null || url.trim().isEmpty) {
       _runtimeOverride = null;
@@ -160,4 +179,11 @@ class ApiEndpoints {
   static String get companyProfile => '$baseUrl/company/profile';
   static String get companyCollections => '$baseUrl/company/collections';
   static String companyCollection(String id) => '$baseUrl/company/collections/$id';
+
+  // Notifications
+  static String get notifications => '$baseUrl/notifications';
+  static String get notificationUnreadCount => '$baseUrl/notifications/unread-count';
+  static String get notificationPreferences => '$baseUrl/notifications/preferences';
+  static String get readAllNotifications => '$baseUrl/notifications/read-all';
+  static String readNotification(String id) => '$baseUrl/notifications/$id/read';
 }

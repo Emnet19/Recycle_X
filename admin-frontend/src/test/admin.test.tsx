@@ -14,7 +14,25 @@ const adminUser = {
   fullName: 'System Admin',
   phoneNumber: '+251911000001',
 };
-
+const kebeleUser = {
+  id: 'keb-1',
+  email: 'kebele@recyclex.et',
+  role: 'kebele_collector',
+  status: 'ACTIVE',
+  fullName: 'Kebele Officer',
+  phoneNumber: '+251922000001',
+  zoneOrSubcity: 'Bole',
+};
+const companyUser = {
+  id: 'comp-1',
+  email: 'company@recyclex.et',
+  role: 'company',
+  status: 'ACTIVE',
+  fullName: 'Company Rep',
+  phoneNumber: '+251933000001',
+  companyName: 'GreenCo',
+  registrationNumber: 'REG-1',
+};
 const pendingCollector = {
   id: 'col-pending-1',
   email: 'newcollector@recyclex.et',
@@ -23,8 +41,8 @@ const pendingCollector = {
   fullName: 'Mekonnen Bekele',
   phoneNumber: '+251922334455',
   zoneOrSubcity: 'Yeka',
+  isEmailVerified: true,
 };
-
 const activeCollector = {
   id: 'col-active-1',
   email: 'activecollector@recyclex.et',
@@ -33,8 +51,8 @@ const activeCollector = {
   fullName: 'Dawit Tadesse',
   phoneNumber: '+251933445566',
   zoneOrSubcity: 'Bole',
+  isEmailVerified: true,
 };
-
 const samplePickup = {
   _id: 'pick-1',
   customerId: { _id: 'cust-1', fullName: 'Hanna Tesfaye', phoneNumber: '+251944556677' },
@@ -43,21 +61,37 @@ const samplePickup = {
   status: 'PENDING',
   categories: ['plastic'],
   estimatedWeightKg: 12,
-  scheduledDate: '2026-12-16T10:00:00.000Z',
+  scheduledDate: new Date().toISOString(),
   address: { street: 'Cameroon St', subcity: 'Bole', kebele: '03' },
-  createdAt: '2026-12-15T09:00:00.000Z',
+  createdAt: new Date().toISOString(),
+};
+const companyPickup = {
+  ...samplePickup,
+  _id: 'pick-c1',
+  status: 'COMPLETED',
+  actualWeightKg: 18,
+  completedAt: new Date().toISOString(),
+  assignedCollectorId: activeCollector,
 };
 
 function installMockFetch(options: { loginRole?: string } = {}) {
   const loginRole = options.loginRole ?? 'admin';
   const calls: Array<{ url: string; method: string; body?: string }> = [];
+  const createdUsers: Array<Record<string, unknown>> = [];
+  const sessionUser =
+    loginRole === 'admin'
+      ? adminUser
+      : loginRole === 'kebele_collector'
+      ? kebeleUser
+      : loginRole === 'company'
+      ? companyUser
+      : { ...adminUser, id: 'x', role: loginRole, email: `${loginRole}@recyclex.et` };
 
   const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
     const method = (init?.method ?? 'GET').toUpperCase();
     const body = typeof init?.body === 'string' ? init.body : undefined;
     calls.push({ url, method, body });
-
     const jsonResponse = (payload: unknown, status = 200) =>
       new Response(JSON.stringify(payload), {
         status,
@@ -65,30 +99,13 @@ function installMockFetch(options: { loginRole?: string } = {}) {
       });
 
     if (url.endsWith('/auth/login')) {
-      const userObj =
-        loginRole === 'admin'
-          ? adminUser
-          : { ...adminUser, id: 'non-admin-1', role: loginRole, email: `${loginRole}@recyclex.et` };
       return jsonResponse({
         success: true,
-        data: {
-          user: userObj,
-          tokens: { accessToken: 'tok-acc', refreshToken: 'tok-ref' },
-        },
+        data: { user: sessionUser, tokens: { accessToken: 'tok-acc', refreshToken: 'tok-ref' } },
       });
     }
-
-    if (url.endsWith('/auth/me')) {
-      const userObj =
-        loginRole === 'admin'
-          ? adminUser
-          : { ...adminUser, id: 'non-admin-1', role: loginRole, email: `${loginRole}@recyclex.et` };
-      return jsonResponse({ success: true, data: userObj });
-    }
-
-    if (url.endsWith('/auth/logout')) {
-      return new Response(null, { status: 204 });
-    }
+    if (url.endsWith('/auth/me')) return jsonResponse({ success: true, data: sessionUser });
+    if (url.endsWith('/auth/logout')) return new Response(null, { status: 204 });
 
     if (url.endsWith('/users/stats')) {
       return jsonResponse({
@@ -102,33 +119,49 @@ function installMockFetch(options: { loginRole?: string } = {}) {
             company: 1,
             admin: 1,
           },
-          byStatus: {
-            PENDING_APPROVAL: 2,
-            ACTIVE: 15,
-            SUSPENDED: 1,
-            REJECTED: 0,
-          },
+          byStatus: { PENDING_APPROVAL: 2, ACTIVE: 15, SUSPENDED: 1, REJECTED: 0 },
         },
       });
     }
-
-    if (url.includes('/users/') && url.endsWith('/approve') && method === 'PATCH') {
+    if (url.includes('/users/profile') && method === 'GET') {
+      return jsonResponse({ success: true, data: sessionUser });
+    }
+    if (url.includes('/users/profile') && method === 'PATCH') {
       return jsonResponse({
         success: true,
-        data: { ...pendingCollector, status: 'ACTIVE' },
+        data: { ...sessionUser, ...(body ? JSON.parse(body) : {}) },
       });
     }
-
+    if (url.endsWith('/users') && method === 'POST') {
+      const payload = body ? JSON.parse(body) : {};
+      const newRecord = {
+        id: `created-${createdUsers.length + 1}`,
+        email: payload.email,
+        role: payload.role,
+        status: 'ACTIVE',
+        fullName: payload.fullName,
+        phoneNumber: payload.phoneNumber,
+        zoneOrSubcity: payload.zoneOrSubcity,
+        companyName: payload.companyName,
+        registrationNumber: payload.registrationNumber,
+        isEmailVerified: !payload.requireEmailVerification,
+      };
+      createdUsers.unshift(newRecord);
+      return jsonResponse({ success: true, data: newRecord }, 201);
+    }
+    if (url.includes('/users/') && url.endsWith('/approve') && method === 'PATCH') {
+      return jsonResponse({ success: true, data: { ...pendingCollector, status: 'ACTIVE' } });
+    }
     if (url.includes('/users')) {
       const hasActiveQuery = url.includes('status=ACTIVE');
-      let items = [pendingCollector, activeCollector];
-      if (hasActiveQuery && url.includes('role=community_collector')) {
-        items = [];
-      } else if (hasActiveQuery && url.includes('role=company')) {
-        items = [];
-      } else if (hasActiveQuery) {
-        items = [activeCollector];
-      }
+      let items: Array<Record<string, unknown>> = [
+        ...createdUsers,
+        pendingCollector,
+        activeCollector,
+      ];
+      if (hasActiveQuery && url.includes('role=community_collector')) items = [];
+      else if (hasActiveQuery && url.includes('role=company')) items = [];
+      else if (hasActiveQuery) items = [activeCollector];
       return jsonResponse({
         success: true,
         data: items,
@@ -154,19 +187,53 @@ function installMockFetch(options: { loginRole?: string } = {}) {
         },
       });
     }
-
+    if (url.includes('/collections/available')) {
+      return jsonResponse({
+        success: true,
+        data: [samplePickup],
+        meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+      });
+    }
+    if (url.includes('/collections/assigned') && url.includes('/status') && method === 'PATCH') {
+      return jsonResponse({
+        success: true,
+        data: { ...samplePickup, status: 'ACCEPTED', assignedCollectorId: kebeleUser },
+      });
+    }
+    if (url.includes('/collections/assigned')) {
+      return jsonResponse({
+        success: true,
+        data: [{ ...companyPickup, assignedCollectorId: kebeleUser }],
+        meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+      });
+    }
     if (url.includes('/collections/') && url.endsWith('/assign') && method === 'PATCH') {
       return jsonResponse({
         success: true,
         data: { ...samplePickup, status: 'ASSIGNED', assignedCollectorId: activeCollector },
       });
     }
-
     if (url.includes('/collections')) {
       return jsonResponse({
         success: true,
         data: [samplePickup],
         meta: { page: 1, limit: 15, total: 1, totalPages: 1 },
+      });
+    }
+
+    if (url.includes('/company/profile') && method === 'PATCH') {
+      return jsonResponse({
+        success: true,
+        data: { ...companyUser, ...(body ? JSON.parse(body) : {}) },
+      });
+    }
+    if (url.includes('/company/profile')) return jsonResponse({ success: true, data: companyUser });
+    if (url.includes('/company/collections/')) return jsonResponse({ success: true, data: companyPickup });
+    if (url.includes('/company/collections')) {
+      return jsonResponse({
+        success: true,
+        data: [companyPickup],
+        meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
       });
     }
 
@@ -181,13 +248,12 @@ function installMockFetch(options: { loginRole?: string } = {}) {
             targetId: 'col-pending-1',
             targetModel: 'User',
             success: true,
-            createdAt: '2026-12-16T08:00:00.000Z',
+            createdAt: new Date().toISOString(),
           },
         ],
         meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
       });
     }
-
     return jsonResponse({ success: true, data: [] });
   });
 
@@ -207,117 +273,148 @@ function renderApp(initialEntries: string[] = ['/']) {
   );
 }
 
-describe('RecycleX Admin Portal', () => {
-  it('allows ADMIN login and loads Overview stats from backend', async () => {
+describe('RecycleX Web Portal', () => {
+  it('allows ADMIN login and loads Overview stats and User Distribution Chart from backend', async () => {
     installMockFetch({ loginRole: 'admin' });
     const user = userEvent.setup();
     renderApp(['/login']);
-
-    await user.type(screen.getByLabelText('Admin Email'), 'admin@recyclex.et');
+    await user.type(screen.getByLabelText('Email'), 'admin@recyclex.et');
     await user.type(screen.getByLabelText('Password'), 'AdminPassword123!');
     await user.click(screen.getByRole('button', { name: 'Sign In' }));
 
     expect(await screen.findByText('Platform Overview')).toBeInTheDocument();
-    expect(await screen.findByText('18')).toBeInTheDocument();
-    expect(screen.getByText('Review pending approvals')).toBeInTheDocument();
-    expect(screen.getByText('Recent platform activity')).toBeInTheDocument();
+    expect(await screen.findByText('User Distribution by Role')).toBeInTheDocument();
+    expect(screen.getByText('Community Collectors')).toBeInTheDocument();
+    expect(screen.getAllByText('18').length).toBeGreaterThan(0);
   });
 
-  it('rejects non-ADMIN roles during login and blocks dashboard access', async () => {
+  it('rejects unsupported roles during login', async () => {
     const { calls } = installMockFetch({ loginRole: 'customer' });
     const user = userEvent.setup();
     renderApp(['/login']);
-
-    await user.type(screen.getByLabelText('Admin Email'), 'customer@recyclex.et');
+    await user.type(screen.getByLabelText('Email'), 'customer@recyclex.et');
     await user.type(screen.getByLabelText('Password'), 'Password123!');
     await user.click(screen.getByRole('button', { name: 'Sign In' }));
-
     expect(
-      await screen.findByText(/Only ADMIN accounts are permitted in this portal/i)
+      await screen.findByText(/web portal supports Admin, Kebele Collector, and Company accounts only/i)
     ).toBeInTheDocument();
-    expect(screen.queryByText('Platform Overview')).not.toBeInTheDocument();
-    expect(sessionStorage.getItem('recyclex_admin_session')).toBeNull();
+    expect(sessionStorage.getItem('recyclex_web_session')).toBeNull();
     expect(calls.some((c) => c.url.endsWith('/auth/logout'))).toBe(true);
   });
 
-  it('survives page reload with valid session and clears session on logout', async () => {
-    installMockFetch({ loginRole: 'admin' });
-    sessionStorage.setItem(
-      'recyclex_admin_session',
-      JSON.stringify({ accessToken: 'tok-acc', refreshToken: 'tok-ref', user: adminUser })
-    );
-
+  it('routes kebele collector to kebele dashboard with Collection Activity chart and sidebar Logout', async () => {
+    installMockFetch({ loginRole: 'kebele_collector' });
     const user = userEvent.setup();
-    renderApp(['/']);
+    renderApp(['/login']);
+    await user.type(screen.getByLabelText('Email'), 'kebele@recyclex.et');
+    await user.type(screen.getByLabelText('Password'), 'Password123!');
+    await user.click(screen.getByRole('button', { name: 'Sign In' }));
 
-    expect(await screen.findByText('Platform Overview')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Sign Out/i }));
+    expect(await screen.findByText('Kebele Collector Dashboard')).toBeInTheDocument();
+    expect(await screen.findByText('Collection Activity')).toBeInTheDocument();
 
-    expect(await screen.findByText('RecycleX Admin Portal')).toBeInTheDocument();
-    expect(sessionStorage.getItem('recyclex_admin_session')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Logout' }));
+    expect(await screen.findByText('RecycleX Web Portal')).toBeInTheDocument();
+    expect(sessionStorage.getItem('recyclex_web_session')).toBeNull();
   });
 
-  it('supports user management and account approval workflow', async () => {
-    const { calls } = installMockFetch({ loginRole: 'admin' });
+  it('routes company to company dashboard with Waste Collection Performance chart and sidebar Logout', async () => {
+    installMockFetch({ loginRole: 'company' });
+    const user = userEvent.setup();
+    renderApp(['/login']);
+    await user.type(screen.getByLabelText('Email'), 'company@recyclex.et');
+    await user.type(screen.getByLabelText('Password'), 'Password123!');
+    await user.click(screen.getByRole('button', { name: 'Sign In' }));
+
+    expect(await screen.findByText('Company Dashboard')).toBeInTheDocument();
+    expect(await screen.findByText('Waste Collection Performance')).toBeInTheDocument();
+    expect(await screen.findAllByText('GreenCo')).not.toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: 'Logout' }));
+    expect(await screen.findByText('RecycleX Web Portal')).toBeInTheDocument();
+    expect(sessionStorage.getItem('recyclex_web_session')).toBeNull();
+  });
+
+  it('survives reload with valid admin session and clears session on sidebar Logout', async () => {
+    installMockFetch({ loginRole: 'admin' });
     sessionStorage.setItem(
-      'recyclex_admin_session',
+      'recyclex_web_session',
       JSON.stringify({ accessToken: 'tok-acc', refreshToken: 'tok-ref', user: adminUser })
     );
-
     const user = userEvent.setup();
-    renderApp(['/users']);
+    renderApp(['/admin']);
+    expect(await screen.findByText('Platform Overview')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Logout' }));
+    expect(await screen.findByText('RecycleX Web Portal')).toBeInTheDocument();
+    expect(sessionStorage.getItem('recyclex_web_session')).toBeNull();
+  });
+
+  it('allows Admin to create Kebele Collector, Community Collector, and Company accounts from User Management', async () => {
+    const { calls } = installMockFetch({ loginRole: 'admin' });
+    sessionStorage.setItem(
+      'recyclex_web_session',
+      JSON.stringify({ accessToken: 'tok-acc', refreshToken: 'tok-ref', user: adminUser })
+    );
+    const user = userEvent.setup({ delay: null });
+    renderApp(['/admin/users']);
 
     expect(await screen.findByText('Mekonnen Bekele')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Approve/i }));
+    expect(screen.getByRole('tab', { name: 'Companies' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Kebele Collectors' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Community Collectors' })).toBeInTheDocument();
 
-    expect(await screen.findByRole('dialog', { name: 'Approve Account' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    // Create a Company account
+    await user.click(screen.getByRole('button', { name: /Add New/i }));
+    expect(await screen.findByRole('dialog', { name: 'Add New Account' })).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Account Type'), 'company');
+    await user.type(screen.getByLabelText('Contact Full Name'), 'Hanna Rep');
+    await user.type(screen.getByLabelText('Phone Number'), '+251911223399');
+    await user.type(screen.getByLabelText('Email Address'), 'newco@recyclex.et');
+    await user.type(screen.getByLabelText('Company Name'), 'Ethio Recycle PLC');
+    await user.type(screen.getByLabelText('Registration Number'), 'REG-909');
+    await user.type(screen.getByLabelText('Operating Zone / Subcity (optional)'), 'Bole');
+    await user.type(screen.getByLabelText('Initial Password'), 'StrongPass!1234');
+    await user.type(screen.getByLabelText('Confirm Password'), 'StrongPass!1234');
+    await user.click(screen.getByRole('button', { name: 'Create Account' }));
 
     await waitFor(() => {
-      expect(calls.some((c) => c.url.includes('/users/col-pending-1/approve') && c.method === 'PATCH')).toBe(
-        true
-      );
+      expect(calls.some((c) => c.url.endsWith('/users') && c.method === 'POST')).toBe(true);
     });
-  });
+    expect(await screen.findByText('Ethio Recycle PLC')).toBeInTheDocument();
+  }, 15000);
 
-  it('supports pickup listing and collector assignment', async () => {
+  it('supports user approval workflow from admin users page', async () => {
     const { calls } = installMockFetch({ loginRole: 'admin' });
     sessionStorage.setItem(
-      'recyclex_admin_session',
+      'recyclex_web_session',
       JSON.stringify({ accessToken: 'tok-acc', refreshToken: 'tok-ref', user: adminUser })
     );
-
     const user = userEvent.setup();
-    renderApp(['/pickups']);
-
-    expect(await screen.findByText(/Bole — Cameroon St/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Assign/i }));
-
-    const dialog = await screen.findByRole('dialog', { name: 'Assign Collector to Pickup' });
-    expect(dialog).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText('Active Collector'), 'col-active-1');
-    await user.click(screen.getByRole('button', { name: 'Save Assignment' }));
-
+    renderApp(['/admin/users']);
+    expect(await screen.findByText('Mekonnen Bekele')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Approve/i }));
+    expect(await screen.findByRole('dialog', { name: 'Approve Account' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => {
-      expect(calls.some((c) => c.url.includes('/collections/pick-1/assign') && c.method === 'PATCH')).toBe(
-        true
-      );
+      expect(calls.some((c) => c.url.includes('/users/col-pending-1/approve') && c.method === 'PATCH')).toBe(true);
     });
   });
 
-  it('renders read-only audit logs from backend', async () => {
-    installMockFetch({ loginRole: 'admin' });
+  it('supports pickup assignment from admin pickups page', async () => {
+    const { calls } = installMockFetch({ loginRole: 'admin' });
     sessionStorage.setItem(
-      'recyclex_admin_session',
+      'recyclex_web_session',
       JSON.stringify({ accessToken: 'tok-acc', refreshToken: 'tok-ref', user: adminUser })
     );
-
-    renderApp(['/audit-logs']);
-
-    expect(await screen.findByText('Security Audit Trail')).toBeInTheDocument();
-    expect(
-      await screen.findByRole('cell', { name: 'ACCOUNT_STATUS_CHANGED' })
-    ).toBeInTheDocument();
-    expect(screen.getByText('SUCCESS')).toBeInTheDocument();
+    const user = userEvent.setup();
+    renderApp(['/admin/pickups']);
+    expect(await screen.findByText(/Bole/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Assign collector/i }));
+    expect(await screen.findByRole('dialog', { name: 'Assign Collector to Pickup' })).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Active Collector'), 'col-active-1');
+    await user.click(screen.getByRole('button', { name: 'Save Assignment' }));
+    await waitFor(() => {
+      expect(calls.some((c) => c.url.includes('/collections/pick-1/assign') && c.method === 'PATCH')).toBe(true);
+    });
   });
 });

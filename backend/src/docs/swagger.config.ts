@@ -54,6 +54,43 @@ export const swaggerSpec = {
         },
       },
     },
+    '/auth/email-verification/verify': {
+      post: {
+        summary: 'Verify an email address with a single-use token',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { type: 'object', required: ['token'], properties: { token: { type: 'string' } } },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Email verified' },
+          '400': { description: 'Invalid, expired, or reused token' },
+          '429': { description: 'Too many verification attempts' },
+        },
+      },
+    },
+    '/auth/email-verification/resend': {
+      post: {
+        summary: 'Request an email-verification message',
+        description: 'Always returns the same generic response to prevent account enumeration.',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { type: 'object', required: ['email'], properties: { email: { type: 'string', format: 'email' } } },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Generic verification response' },
+          '400': { description: 'Validation error' },
+          '429': { description: 'Too many verification attempts' },
+        },
+      },
+    },
     '/auth/password-reset/request': {
       post: {
         summary: 'Request a password-reset email',

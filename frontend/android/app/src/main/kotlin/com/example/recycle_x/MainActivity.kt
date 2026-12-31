@@ -1,5 +1,7 @@
 package com.example.recycle_x
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -14,8 +16,26 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "isEmulator" -> result.success(isAndroidEmulator())
+                "dialPhone" -> {
+                    val phone = call.argument<String>("phone")?.trim() ?: ""
+                    result.success(openDialer(phone))
+                }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun openDialer(phone: String): Boolean {
+        val cleaned = phone.replace(Regex("[^0-9+]"), "")
+        if (cleaned.isEmpty()) return false
+        val intent = Intent(Intent.ACTION_DIAL).apply {
+            data = Uri.parse("tel:$cleaned")
+        }
+        return if (intent.resolveActivity(packageManager) != null) {
+            startActivity(intent)
+            true
+        } else {
+            false
         }
     }
 

@@ -51,9 +51,10 @@ class CollectionService {
     return _extractOne(data);
   }
 
-  static Future<List<PickupModel>> myPickups({String? status}) async {
-    final query = status != null ? '?status=$status' : '';
-    final data = await ApiClient.get('${ApiEndpoints.myCollections}$query');
+  static Future<List<PickupModel>> myPickups({String? status, int limit = 100}) async {
+    final params = <String>['limit=$limit'];
+    if (status != null && status.isNotEmpty) params.add('status=$status');
+    final data = await ApiClient.get('${ApiEndpoints.myCollections}?${params.join('&')}');
     return _extractList(data);
   }
 
@@ -69,10 +70,10 @@ class CollectionService {
     return _extractOne(data);
   }
 
-  static Future<List<PickupModel>> assignedPickups({String? status}) async {
-    final query = status != null ? '?status=$status' : '';
-    final data =
-        await ApiClient.get('${ApiEndpoints.assignedCollections}$query');
+  static Future<List<PickupModel>> assignedPickups({String? status, int limit = 100}) async {
+    final params = <String>['limit=$limit'];
+    if (status != null && status.isNotEmpty) params.add('status=$status');
+    final data = await ApiClient.get('${ApiEndpoints.assignedCollections}?${params.join('&')}');
     return _extractList(data);
   }
 

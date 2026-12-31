@@ -78,6 +78,7 @@ const state = vi.hoisted(() => {
       email: `${users.length + 1}@recyclex.test`,
       role,
       status: 'ACTIVE',
+      isEmailVerified: true,
       fullName: 'Day 4 Test User',
       phoneNumber: `+251900000${String(users.length + 1).padStart(2, '0')}`,
       tokenVersion: 0,

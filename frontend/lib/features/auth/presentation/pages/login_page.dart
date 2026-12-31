@@ -153,6 +153,7 @@ class _LoginPageState extends State<LoginPage> {
       eyebrow: 'Welcome back',
       title: 'Sign in to your workspace',
       subtitle: 'Manage collections, pickups, and cleaner neighborhoods from one place.',
+      onBack: Navigator.canPop(context) ? () => Navigator.pop(context) : null,
       footer: Column(
         children: [
           const Text(

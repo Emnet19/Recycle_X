@@ -36,6 +36,25 @@ export const passwordResetRateLimiter = rateLimit({
   },
 });
 
+export function createEmailVerificationRateLimiter(maxRequests = 5) {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: maxRequests,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.status(429).json({
+        success: false,
+        errorCode: ErrorCode.TOO_MANY_REQUESTS,
+        message: 'Too many email-verification attempts. Please try again later.',
+        timestamp: new Date().toISOString(),
+      });
+    },
+  });
+}
+
+export const emailVerificationRateLimiter = createEmailVerificationRateLimiter();
+
 /**
  * Light rate limiter for state-changing Day 2 operations (pickup creation,
  * collector assignment). Keeps abusive clients from hammering write endpoints.

@@ -1,7 +1,9 @@
 import {
   AccountStatus,
+  AdminCreateUserPayload,
   ApiEnvelope,
   AuditLogEntry,
+  CompanyProfile,
   PaginatedMeta,
   PickupRecord,
   PickupStatsResponse,
@@ -16,9 +18,9 @@ const BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.toString().replace(/\/$/, '') ||
   'http://localhost:5000/api/v1';
 
-const STORAGE_KEY = 'recyclex_admin_session';
+const STORAGE_KEY = 'recyclex_web_session';
 
-interface StoredSession {
+export interface StoredSession {
   accessToken: string;
   refreshToken: string;
   user?: UserRecord;
@@ -220,8 +222,90 @@ export const adminApi = {
     });
   },
 
+  // Profile (shared)
+  async getProfile(): Promise<UserRecord> {
+    const res = await request<UserRecord>('/users/profile');
+    return res.data;
+  },
+
+  async updateProfile(payload: Partial<{
+    fullName: string;
+    phoneNumber: string;
+    zoneOrSubcity: string;
+    companyName: string;
+    registrationNumber: string;
+  }>): Promise<UserRecord> {
+    const res = await request<UserRecord>('/users/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  // Kebele collector (reuses existing collection endpoints)
+  async getAvailablePickups(params: { page?: number; limit?: number; status?: PickupStatus | '' } = {}): Promise<{ items: PickupRecord[]; meta: PaginatedMeta }> {
+    const res = await request<PickupRecord[]>(
+      `/collections/available${qs({ page: params.page ?? 1, limit: params.limit ?? 20, status: params.status || undefined })}`
+    );
+    return { items: res.data, meta: res.meta ?? { page: 1, limit: 20, total: res.data.length, totalPages: 1 } };
+  },
+
+  async getAssignedPickups(params: { page?: number; limit?: number; status?: PickupStatus | '' } = {}): Promise<{ items: PickupRecord[]; meta: PaginatedMeta }> {
+    const res = await request<PickupRecord[]>(
+      `/collections/assigned${qs({ page: params.page ?? 1, limit: params.limit ?? 20, status: params.status || undefined })}`
+    );
+    return { items: res.data, meta: res.meta ?? { page: 1, limit: 20, total: res.data.length, totalPages: 1 } };
+  },
+
+  async getAssignedPickup(id: string): Promise<PickupRecord> {
+    const res = await request<PickupRecord>(`/collections/assigned/${encodeURIComponent(id)}`);
+    return res.data;
+  },
+
+  async updateAssignedPickupStatus(id: string, payload: { status: PickupStatus; actualWeightKg?: number; note?: string }): Promise<PickupRecord> {
+    const res = await request<PickupRecord>(`/collections/assigned/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  // Company (reuses existing company endpoints)
+  async getCompanyProfile(): Promise<CompanyProfile> {
+    const res = await request<CompanyProfile>('/company/profile');
+    return res.data;
+  },
+
+  async updateCompanyProfile(payload: Partial<{ fullName: string; companyName: string; registrationNumber: string; phoneNumber: string; zoneOrSubcity: string }>): Promise<CompanyProfile> {
+    const res = await request<CompanyProfile>('/company/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async listCompanyCollections(params: { page?: number; limit?: number; status?: PickupStatus | '' } = {}): Promise<{ items: PickupRecord[]; meta: PaginatedMeta }> {
+    const res = await request<PickupRecord[]>(
+      `/company/collections${qs({ page: params.page ?? 1, limit: params.limit ?? 20, status: params.status || undefined })}`
+    );
+    return { items: res.data, meta: res.meta ?? { page: 1, limit: 20, total: res.data.length, totalPages: 1 } };
+  },
+
+  async getCompanyCollection(id: string): Promise<PickupRecord> {
+    const res = await request<PickupRecord>(`/company/collections/${encodeURIComponent(id)}`);
+    return res.data;
+  },
+
   async getUserStats(): Promise<UserStatsResponse> {
     const res = await request<UserStatsResponse>('/users/stats');
+    return res.data;
+  },
+
+  async createUser(payload: AdminCreateUserPayload): Promise<UserRecord> {
+    const res = await request<UserRecord>('/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
     return res.data;
   },
 

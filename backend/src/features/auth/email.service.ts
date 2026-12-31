@@ -8,6 +8,12 @@ export interface PasswordResetEmail {
   expiresInMinutes: number;
 }
 
+export interface EmailVerificationEmail {
+  to: string;
+  verificationUrl: string;
+  expiresInMinutes: number;
+}
+
 class EmailService {
   private transporter?: Transporter;
 
@@ -60,6 +66,39 @@ class EmailService {
     });
 
     logger.info('📧 PASSWORD RESET EMAIL SENT | SMTP delivery completed.');
+  }
+
+  async sendEmailVerificationEmail(message: EmailVerificationEmail): Promise<void> {
+    if (env.EMAIL_PROVIDER === 'console') {
+      if (env.NODE_ENV === 'production') {
+        throw new Error('Console email delivery is disabled in production.');
+      }
+
+      // Never print the verification URL or token. A real provider must be
+      // configured when an operator needs to complete verification locally.
+      logger.warn('DEV EMAIL | Verification email was not sent to a provider.');
+      return;
+    }
+
+    await this.getTransporter().sendMail({
+      from: env.EMAIL_FROM,
+      to: message.to,
+      subject: 'Verify your RecycleX email address',
+      text: [
+        'Welcome to RecycleX.',
+        `Use this link within ${message.expiresInMinutes} minutes to verify your email address:`,
+        message.verificationUrl,
+        'If you did not create this account, you can safely ignore this email.',
+      ].join('\n\n'),
+      html: `
+        <p>Welcome to RecycleX.</p>
+        <p><a href="${message.verificationUrl}">Verify your email address</a></p>
+        <p>This link expires in ${message.expiresInMinutes} minutes.</p>
+        <p>If you did not create this account, you can safely ignore this email.</p>
+      `,
+    });
+
+    logger.info('EMAIL VERIFICATION EMAIL SENT | SMTP delivery completed.');
   }
 }
 

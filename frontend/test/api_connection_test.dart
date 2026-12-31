@@ -24,12 +24,13 @@ void main() {
   });
 
   group('Centralized API base URL resolution', () {
-    test('uses 10.0.2.2 on Android emulator, localhost on physical USB Android and Web/Windows/iOS', () {
+    test('uses 10.0.2.2 on Android emulator, LAN IP on physical Android, localhost on Web/Desktop, and keeps release separate', () {
       expect(
         ApiEndpoints.resolveBaseUrl(
           platformOverride: TargetPlatform.android,
           isWebOverride: false,
           isEmulatorOverride: true,
+          isReleaseOverride: false,
         ),
         'http://10.0.2.2:5000/api/v1',
       );
@@ -38,19 +39,41 @@ void main() {
           platformOverride: TargetPlatform.android,
           isWebOverride: false,
           isEmulatorOverride: false,
+          isReleaseOverride: false,
+        ),
+        ApiEndpoints.physicalAndroidDevBaseUrl,
+      );
+      expect(
+        ApiEndpoints.resolveBaseUrl(
+          platformOverride: TargetPlatform.android,
+          isWebOverride: false,
+          isEmulatorOverride: false,
+          isReleaseOverride: true,
+        ),
+        ApiEndpoints.localHostDefaultBaseUrl,
+      );
+      expect(
+        ApiEndpoints.resolveBaseUrl(
+          platformOverride: TargetPlatform.windows,
+          isWebOverride: false,
+          isReleaseOverride: false,
         ),
         'http://localhost:5000/api/v1',
       );
       expect(
-        ApiEndpoints.resolveBaseUrl(platformOverride: TargetPlatform.windows, isWebOverride: false),
+        ApiEndpoints.resolveBaseUrl(
+          platformOverride: TargetPlatform.android,
+          isWebOverride: true,
+          isReleaseOverride: false,
+        ),
         'http://localhost:5000/api/v1',
       );
       expect(
-        ApiEndpoints.resolveBaseUrl(platformOverride: TargetPlatform.android, isWebOverride: true),
-        'http://localhost:5000/api/v1',
-      );
-      expect(
-        ApiEndpoints.resolveBaseUrl(platformOverride: TargetPlatform.iOS, isWebOverride: false),
+        ApiEndpoints.resolveBaseUrl(
+          platformOverride: TargetPlatform.iOS,
+          isWebOverride: false,
+          isReleaseOverride: false,
+        ),
         'http://localhost:5000/api/v1',
       );
     });

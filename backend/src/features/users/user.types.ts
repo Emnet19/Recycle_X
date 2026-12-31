@@ -2,6 +2,7 @@ import { Document, Types } from 'mongoose';
 import { UserRole } from '../../constants/roles.constant';
 
 export enum AccountStatus {
+  PENDING_EMAIL_VERIFICATION = 'PENDING_EMAIL_VERIFICATION',
   PENDING_APPROVAL = 'PENDING_APPROVAL',
   ACTIVE = 'ACTIVE',
   SUSPENDED = 'SUSPENDED',
